@@ -15,7 +15,7 @@ class LinksAndCompletionTest {
         val today = LocalDate.now(Fixtures.CLOCK)
         assertEquals("2026-12-09", today.toString())
         assertEquals(
-            "Priority: Medium\nAdded: 2026-12-09\nAssigned: person.amit\nType: Task",
+            "Priority: Medium\nAdded: 2026-12-09\nCreated: person.amit\nAssigned: person.amit\nType: Task",
             QuickAddHeader.build(today, "person.amit")
         )
         assertEquals(
@@ -23,7 +23,7 @@ class LinksAndCompletionTest {
             QuickAddHeader.build(today, null)
         )
         assertEquals(
-            "Priority: High\nAdded: 2026-12-09\nAssigned: person.amit\nType: Reminder\n\nbring the form",
+            "Priority: High\nAdded: 2026-12-09\nCreated: person.amit\nAssigned: person.amit\nType: Reminder\n\nbring the form",
             QuickAddHeader.build(today, "person.amit", "bring the form", TaskPriority.HIGH, TaskType.REMINDER)
         )
         val parsed = AlmondiaMeta.parse(QuickAddHeader.build(today, "person.amit", "n"))

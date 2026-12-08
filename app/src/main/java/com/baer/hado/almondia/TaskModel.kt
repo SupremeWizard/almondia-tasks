@@ -68,6 +68,10 @@ data class ParsedTask(
     val added: LocalDate?,
     /** Raw `Assigned` value such as `person.ophir` or `claude`, null when absent or blank. */
     val assigned: String?,
+    /** `Created` header (who created the item), null when absent. */
+    val created: String?,
+    /** `For` header (the person an alarm or reminder is for, when not the assignee), null when absent. */
+    val forPerson: String?,
     val repeat: Boolean,
     /** `Color` header as a hex string, null when absent. */
     val color: String?,
@@ -93,6 +97,8 @@ data class ParsedTask(
                 priority = TaskPriority.fromHeader(meta["Priority"]) ?: TaskPriority.MEDIUM,
                 added = meta["Added"]?.let { try { LocalDate.parse(it) } catch (_: DateTimeParseException) { null } },
                 assigned = meta["Assigned"]?.takeIf { it.isNotEmpty() },
+                created = meta["Created"]?.takeIf { it.isNotEmpty() },
+                forPerson = meta["For"]?.takeIf { it.isNotEmpty() },
                 repeat = !meta["Repeat"].isNullOrEmpty(),
                 color = meta["Color"]?.takeIf { it.isNotEmpty() },
                 subtitle = meta.notes.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }

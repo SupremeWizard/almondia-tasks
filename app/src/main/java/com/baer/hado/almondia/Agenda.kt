@@ -55,11 +55,20 @@ data class TaskFilter(
         if (task.type !in types) return false
         return when (assigned) {
             AssignedFilter.Anyone -> true
-            AssignedFilter.Me -> me == null || task.assigned == null || task.assigned == me
+            AssignedFilter.Me -> me == null || isMine(task, me)
             is AssignedFilter.Person -> task.assigned == assigned.entityId
         }
     }
 }
+
+/**
+ * Same rule as the Tasks & Reminders card's "Mine" view: items I created, or that are assigned to me or are For me.
+ * Items without a Created line count as created by [LEGACY_CREATOR] (the card's legacy_creator default).
+ */
+fun isMine(task: ParsedTask, me: String): Boolean =
+    (task.created ?: LEGACY_CREATOR) == me || task.assigned == me || task.forPerson == me
+
+const val LEGACY_CREATOR = "person.amit"
 
 object Agenda {
 

@@ -41,6 +41,8 @@ object QuickAddHeader {
         val headers = buildList {
             add("Priority" to priority.headerValue)
             add("Added" to today.toString())
+            // Card order: Priority, Added, Created, Assigned, Session, Type, ...
+            if (!mePersonId.isNullOrBlank()) add("Created" to mePersonId)
             if (!mePersonId.isNullOrBlank()) add("Assigned" to mePersonId)
             add("Type" to type.headerValue)
         }

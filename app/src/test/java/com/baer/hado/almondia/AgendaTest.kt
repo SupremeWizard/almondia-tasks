@@ -109,8 +109,20 @@ class AgendaTest {
             it("claude", "2026-12-10", "Assigned: claude"),
             it("unassigned", "2026-12-10")
         )
+        // Card "Mine" rule: created by me (no Created line = legacy creator person.amit), assigned to me, or For me.
         val me = build(items, TaskFilter(assigned = AssignedFilter.Me), me = "person.amit")
-        assertEquals(listOf("amit", "unassigned"), uids(me, AgendaGroup.TOMORROW).sorted())
+        assertEquals(listOf("amit", "claude", "ophir", "unassigned"), uids(me, AgendaGroup.TOMORROW).sorted())
+        val ophirMe = build(items, TaskFilter(assigned = AssignedFilter.Me), me = "person.ophir")
+        assertEquals(listOf("ophir"), uids(ophirMe, AgendaGroup.TOMORROW))
+        val withCreated = listOf(
+            it("sharonMade", "2026-12-10", "Created: person.sharon\nAssigned: person.ophir"),
+            it("forAmit", "2026-12-10", "Created: person.sharon\nAssigned: person.ophir\nFor: person.amit"),
+            it("amitMade", "2026-12-10", "Created: person.amit\nAssigned: person.ophir")
+        )
+        val mine = build(withCreated, TaskFilter(assigned = AssignedFilter.Me), me = "person.amit")
+        assertEquals(listOf("amitMade", "forAmit"), uids(mine, AgendaGroup.TOMORROW).sorted())
+        val sharon = build(withCreated, TaskFilter(assigned = AssignedFilter.Me), me = "person.sharon")
+        assertEquals(listOf("forAmit", "sharonMade"), uids(sharon, AgendaGroup.TOMORROW).sorted())
         val strict = build(items, TaskFilter(assigned = AssignedFilter.Person("person.amit")), me = "person.amit")
         assertEquals(listOf("amit"), uids(strict, AgendaGroup.TOMORROW))
         val ophir = build(items, TaskFilter(assigned = AssignedFilter.Person("person.ophir")), me = "person.amit")
