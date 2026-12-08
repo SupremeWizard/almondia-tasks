@@ -143,6 +143,9 @@ class TodoWidgetWorker @AssistedInject constructor(
             val statesType = object : TypeToken<List<SimpleState>>() {}.type
             val states: List<SimpleState> = gson.fromJson(statesJson, statesType)
             val todoEntities = states.filter { it.entity_id.startsWith("todo.") }
+            // Almondia extras (persons, category colors, signed-in user); absent on plain HA installs.
+            AlmondiaStore.saveFromStates(context, httpClient.accountId, states)
+            AlmondiaStore.resolveMeIfNeeded(context, httpClient)
 
             val allLists = mutableListOf<WidgetListData>()
             for (entity in todoEntities) {

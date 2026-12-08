@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Almondia Tasks</string>
     <string name="widget_name">Almondia Tasks</string>
     <string name="widget_description">Home Assistant Tasks &amp; Reminders widget</string>
-    <string name="widget_default_title">Tasks</string>
+    <string name="widget_default_title" tools:ignore="MissingTranslation">Tasks</string>
     <color name="ic_launcher_background">#03A9F4</color>
 
     <!-- Login -->
@@ -91,7 +91,7 @@
     <string name="settings_open_link">Open</string>
     <string name="label_version">Version</string>
     <string name="label_developer">Developer</string>
-    <string name="label_based_on">Based on HAdo (Apache-2.0) by</string>
+    <string name="label_based_on" tools:ignore="MissingTranslation">Based on HAdo (Apache-2.0) by</string>
     <string name="label_privacy_policy">Privacy Policy</string>
     <string name="label_source_code">Source Code</string>
     <string name="section_support">Support</string>
@@ -249,4 +249,34 @@
     <string name="dialog_sign_out_server_message">Widgets that use this server stay empty until you choose another server in their settings.</string>
     <string name="action_sign_out">Sign out</string>
     <string name="widget_server_removed">Server removed. Choose a server in the widget settings.</string>
+
+    <!-- Almondia -->
+    <string name="layout_by_list" tools:ignore="MissingTranslation">By list</string>
+    <string name="layout_agenda" tools:ignore="MissingTranslation">Agenda</string>
+    <string name="open_in_tasks_reminders" tools:ignore="MissingTranslation">Tasks &amp; Reminders</string>
+    <string name="open_in_app" tools:ignore="MissingTranslation">Almondia Tasks</string>
+    <string name="section_widget_layout" tools:ignore="MissingTranslation">Widget layout</string>
+    <string name="section_filters" tools:ignore="MissingTranslation">Filters</string>
+    <string name="filter_assigned" tools:ignore="MissingTranslation">Assigned to</string>
+    <string name="filter_anyone" tools:ignore="MissingTranslation">Anyone</string>
+    <string name="filter_me" tools:ignore="MissingTranslation">Me</string>
+    <string name="filter_types" tools:ignore="MissingTranslation">Types</string>
+    <string name="type_task" tools:ignore="MissingTranslation">Task</string>
+    <string name="type_reminder" tools:ignore="MissingTranslation">Reminder</string>
+    <string name="type_alarm" tools:ignore="MissingTranslation">Alarm</string>
+    <string name="section_open_items_in" tools:ignore="MissingTranslation">Open items in</string>
+    <string name="section_who_am_i" tools:ignore="MissingTranslation">I am</string>
+    <string name="who_am_i_desc" tools:ignore="MissingTranslation">Home Assistant could not match your sign-in to a person. Pick yourself so Me and new items work.</string>
+    <string name="section_quick_add_defaults" tools:ignore="MissingTranslation">Quick add defaults</string>
+    <string name="priority_high" tools:ignore="MissingTranslation">High</string>
+    <string name="priority_medium" tools:ignore="MissingTranslation">Medium</string>
+    <string name="priority_low" tools:ignore="MissingTranslation">Low</string>
+    <string name="agenda_overdue" tools:ignore="MissingTranslation">Overdue</string>
+    <string name="agenda_today" tools:ignore="MissingTranslation">Today</string>
+    <string name="agenda_tomorrow" tools:ignore="MissingTranslation">Tomorrow</string>
+    <string name="agenda_this_week" tools:ignore="MissingTranslation">This week</string>
+    <string name="agenda_later" tools:ignore="MissingTranslation">Later</string>
+    <string name="agenda_no_date" tools:ignore="MissingTranslation">No date</string>
+    <string name="widget_agenda_empty" tools:ignore="MissingTranslation">Nothing to do</string>
+    <string name="label_header_summary" tools:ignore="MissingTranslation">Details</string>
 </resources>

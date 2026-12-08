@@ -47,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.baer.hado.R
+import com.baer.hado.almondia.Agenda
+import com.baer.hado.almondia.Person
+import com.baer.hado.almondia.TaskPriority
+import com.baer.hado.almondia.TaskType
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.SimpleState
@@ -110,7 +114,11 @@ private fun WidgetSettingsScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
 
     // Load existing settings
-    val existingSettings = remember { WidgetSettingsManager.load(context, appWidgetId) }
+    // A widget being added gets the Almondia defaults; a saved one keeps what it has.
+    val isNewWidget = remember { !WidgetSettingsManager.isConfigured(context, appWidgetId) }
+    val existingSettings = remember {
+        if (isNewWidget) WidgetSettings() else WidgetSettingsManager.load(context, appWidgetId)
+    }
     val tokenManager = remember { TokenManager(context) }
     val servers = remember {
         if (tokenManager.isDemoMode) emptyList() else tokenManager.accounts.map { it.id to it.displayName }
@@ -131,6 +139,13 @@ private fun WidgetSettingsScreen(
     var customTitle by remember { mutableStateOf(existingSettings.customTitle) }
     var hideSingleListName by remember { mutableStateOf(existingSettings.hideSingleListName) }
     var showWidgetMic by remember { mutableStateOf(existingSettings.showWidgetMic) }
+    var layout by remember { mutableStateOf(existingSettings.layout) }
+    var assignedFilter by remember { mutableStateOf(existingSettings.assignedFilter) }
+    var typeFilter by remember { mutableStateOf(existingSettings.typeFilter) }
+    var openItemsIn by remember { mutableStateOf(existingSettings.openItemsIn) }
+    var mePersonId by remember { mutableStateOf(existingSettings.mePersonId) }
+    var quickAddPriority by remember { mutableStateOf(existingSettings.quickAddPriority) }
+    var quickAddType by remember { mutableStateOf(existingSettings.quickAddType) }
     var accountId by remember {
         mutableStateOf(
             // New widgets and widgets whose server was removed start on the app's active server.
@@ -156,7 +171,14 @@ private fun WidgetSettingsScreen(
         customTitle = customTitle,
         accountId = accountId,
         hideSingleListName = hideSingleListName,
-        showWidgetMic = showWidgetMic
+        showWidgetMic = showWidgetMic,
+        layout = layout,
+        assignedFilter = assignedFilter,
+        typeFilter = typeFilter,
+        openItemsIn = openItemsIn,
+        mePersonId = mePersonId,
+        quickAddPriority = quickAddPriority,
+        quickAddType = quickAddType
     )
 
     // Back gesture/button saves settings instead of discarding
@@ -165,6 +187,8 @@ private fun WidgetSettingsScreen(
     // Available lists — fetched from HA (entityId, friendlyName, haIcon)
     var availableLists by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var persons by remember { mutableStateOf<List<Person>>(emptyList()) }
+    var meResolved by remember { mutableStateOf(true) }
     // Ordered lists for display (entity IDs in user-defined order)
     var orderedAvailableLists by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
 
@@ -173,6 +197,12 @@ private fun WidgetSettingsScreen(
         isLoading = true
         val fetched = fetchAvailableLists(context, accountId)
         availableLists = fetched
+        persons = AlmondiaStore.persons(context, accountId)
+        meResolved = AlmondiaStore.meResolved(context, accountId)
+        // New widgets start with every list except Deliveries and Shopping.
+        if (isNewWidget && selectedListIds.isEmpty()) {
+            selectedListIds = Agenda.defaultListSelection(fetched.map { it.first })
+        }
         // Apply saved order, or fall back to API order
         orderedAvailableLists = if (listOrder.isEmpty()) {
             fetched
@@ -382,6 +412,159 @@ private fun WidgetSettingsScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(text = name, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+
+            // --- Almondia: layout and open target ---
+            SettingsSection(title = stringResource(R.string.section_widget_layout)) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    WidgetSettings.Layout.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = layout == option,
+                            onClick = { layout = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, WidgetSettings.Layout.entries.size)
+                        ) { Text(stringResource(option.labelResId)) }
+                    }
+                }
+            }
+
+            SettingsSection(title = stringResource(R.string.section_open_items_in)) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    WidgetSettings.OpenItemsIn.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = openItemsIn == option,
+                            onClick = { openItemsIn = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, WidgetSettings.OpenItemsIn.entries.size)
+                        ) { Text(stringResource(option.labelResId)) }
+                    }
+                }
+            }
+
+            // --- Almondia: filters ---
+            SettingsSection(title = stringResource(R.string.section_filters)) {
+                Text(
+                    text = stringResource(R.string.filter_assigned),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                val assignedOptions = listOf(
+                    "ANYONE" to stringResource(R.string.filter_anyone),
+                    "ME" to stringResource(R.string.filter_me)
+                ) + persons.map { it.entityId to it.name }
+                assignedOptions.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { assignedFilter = value }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = assignedFilter == value, onClick = { assignedFilter = value })
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    text = stringResource(R.string.filter_types),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                TaskType.entries.forEach { type ->
+                    val label = stringResource(
+                        when (type) {
+                            TaskType.TASK -> R.string.type_task
+                            TaskType.REMINDER -> R.string.type_reminder
+                            TaskType.ALARM -> R.string.type_alarm
+                        }
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { typeFilter = if (type in typeFilter) typeFilter - type else typeFilter + type }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = type in typeFilter,
+                            onCheckedChange = { typeFilter = if (it) typeFilter + type else typeFilter - type }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+
+            // Fallback identity when HA could not match the sign-in to a person.
+            if (!meResolved && persons.isNotEmpty()) {
+                SettingsSection(title = stringResource(R.string.section_who_am_i)) {
+                    Text(
+                        text = stringResource(R.string.who_am_i_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                    persons.forEach { person ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { mePersonId = person.entityId }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = mePersonId == person.entityId, onClick = { mePersonId = person.entityId })
+                            Spacer(Modifier.width(8.dp))
+                            Text(text = person.name, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+
+            // --- Almondia: quick add defaults ---
+            SettingsSection(title = stringResource(R.string.section_quick_add_defaults)) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    TaskPriority.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = quickAddPriority == option,
+                            onClick = { quickAddPriority = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, TaskPriority.entries.size)
+                        ) {
+                            Text(
+                                stringResource(
+                                    when (option) {
+                                        TaskPriority.HIGH -> R.string.priority_high
+                                        TaskPriority.MEDIUM -> R.string.priority_medium
+                                        TaskPriority.LOW -> R.string.priority_low
+                                    }
+                                )
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    TaskType.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = quickAddType == option,
+                            onClick = { quickAddType = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, TaskType.entries.size)
+                        ) {
+                            Text(
+                                stringResource(
+                                    when (option) {
+                                        TaskType.TASK -> R.string.type_task
+                                        TaskType.REMINDER -> R.string.type_reminder
+                                        TaskType.ALARM -> R.string.type_alarm
+                                    }
+                                )
+                            )
                         }
                     }
                 }
@@ -1023,6 +1206,10 @@ private suspend fun fetchAvailableLists(
 
             val type = object : TypeToken<List<SimpleState>>() {}.type
             val states: List<SimpleState> = Gson().fromJson(json, type)
+
+            // Persons and colors for the filters; also finds out who "Me" is.
+            AlmondiaStore.saveFromStates(context, accountId, states)
+            AlmondiaStore.resolveMeIfNeeded(context, httpClient)
 
             states
                 .filter { it.entity_id.startsWith("todo.") }

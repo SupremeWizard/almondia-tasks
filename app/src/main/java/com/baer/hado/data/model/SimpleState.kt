@@ -7,5 +7,6 @@ package com.baer.hado.data.model
  */
 data class SimpleState(
     val entity_id: String,
-    val attributes: Map<String, Any>?
+    val attributes: Map<String, Any>?,
+    val state: String? = null
 )

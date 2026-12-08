@@ -3,6 +3,8 @@ package com.baer.hado.widget
 import android.content.Context
 import androidx.annotation.StringRes
 import com.baer.hado.R
+import com.baer.hado.almondia.TaskPriority
+import com.baer.hado.almondia.TaskType
 import com.baer.hado.data.local.TokenManager
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -19,7 +21,7 @@ data class WidgetSettings(
     val itemHeight: ItemHeight = ItemHeight.MEDIUM,
     val backgroundOpacity: Float = 1.0f,
     val compactMode: Boolean = false,
-    val checkboxOnly: Boolean = false,  // true = only checkbox toggles, false = entire row toggles
+    val checkboxOnly: Boolean = true,  // true = only checkbox toggles (row tap opens), false = entire row toggles
     val showTitle: Boolean = true,  // show HAdo icon + title bar
     val showListIcons: Boolean = true,
     val autoFocusOnOpen: Boolean = false,
@@ -27,8 +29,26 @@ data class WidgetSettings(
     val customTitle: String = "", // blank = app name
     val accountId: String? = null, // HA server; null = primary server (widgets from before multi-server)
     val hideSingleListName: Boolean = false, // only applies when exactly one list is shown
-    val showWidgetMic: Boolean = false
+    val showWidgetMic: Boolean = false,
+    // Almondia
+    val layout: Layout = Layout.AGENDA,
+    val assignedFilter: String = "ME", // new widgets: ME; saved widgets without the key stay ANYONE. ANYONE | ME | person entity id (see AssignedFilter)
+    val typeFilter: Set<TaskType> = TaskType.entries.toSet(),
+    val openItemsIn: OpenItemsIn = OpenItemsIn.TASKS_AND_REMINDERS,
+    val mePersonId: String? = null, // fallback identity when the HA user cannot be matched to a person
+    val quickAddPriority: TaskPriority = TaskPriority.MEDIUM,
+    val quickAddType: TaskType = TaskType.TASK
 ) {
+    enum class Layout(@StringRes val labelResId: Int) {
+        BY_LIST(R.string.layout_by_list),
+        AGENDA(R.string.layout_agenda)
+    }
+
+    enum class OpenItemsIn(@StringRes val labelResId: Int) {
+        TASKS_AND_REMINDERS(R.string.open_in_tasks_reminders),
+        APP(R.string.open_in_app)
+    }
+
     enum class FontSize(@StringRes val labelResId: Int, val titleSp: Float, val itemSp: Float, val headerSp: Float) {
         SMALL(R.string.font_small, 15f, 14f, 12f),
         MEDIUM(R.string.font_medium, 18f, 16f, 13f),
@@ -63,6 +83,13 @@ object WidgetSettingsManager {
     private const val KEY_ACCOUNT_ID = "account_id_"
     private const val KEY_HIDE_SINGLE_LIST_NAME = "hide_single_list_name_"
     private const val KEY_SHOW_WIDGET_MIC = "show_widget_mic_"
+    private const val KEY_LAYOUT = "layout_"
+    private const val KEY_ASSIGNED_FILTER = "assigned_filter_"
+    private const val KEY_TYPE_FILTER = "type_filter_"
+    private const val KEY_OPEN_ITEMS_IN = "open_items_in_"
+    private const val KEY_ME_PERSON = "me_person_id_"
+    private const val KEY_QUICK_ADD_PRIORITY = "quick_add_priority_"
+    private const val KEY_QUICK_ADD_TYPE = "quick_add_type_"
     private const val LEGACY_GLOBAL_REFRESH_INTERVAL = "refresh_interval"
 
     private fun prefs(context: Context) =
@@ -74,6 +101,28 @@ object WidgetSettingsManager {
         "HOUR_1", "HOUR_2", "HOUR_4" -> 60
         else -> 30
     }
+
+    /** False for a widget that was never saved, i.e. one being added right now. */
+    fun isConfigured(context: Context, appWidgetId: Int): Boolean =
+        prefs(context).contains("$KEY_SHOW_COMPLETED$appWidgetId")
+
+    /**
+     * Settings JSON stored in widget state. Widgets saved before the Almondia settings existed keep the
+     * upstream behavior (by list, item tap opens the in-app view) instead of picking up the new defaults.
+     */
+    fun parseJson(json: String?): WidgetSettings {
+        if (json == null) return WidgetSettings()
+        val parsed = Gson().fromJson(json, WidgetSettings::class.java)
+        val obj = com.google.gson.JsonParser.parseString(json).asJsonObject
+        return parsed.copy(
+            layout = if (obj.has("layout")) parsed.layout else WidgetSettings.Layout.BY_LIST,
+            assignedFilter = if (obj.has("assignedFilter")) parsed.assignedFilter else "ANYONE",
+            openItemsIn = if (obj.has("openItemsIn")) parsed.openItemsIn else WidgetSettings.OpenItemsIn.APP
+        )
+    }
+
+    private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
+        try { if (name == null) default else enumValueOf<E>(name) } catch (_: IllegalArgumentException) { default }
 
     fun load(context: Context, appWidgetId: Int): WidgetSettings {
         val p = prefs(context)
@@ -123,7 +172,16 @@ object WidgetSettingsManager {
             customTitle = p.getString("$KEY_CUSTOM_TITLE$appWidgetId", "") ?: "",
             accountId = p.getString("$KEY_ACCOUNT_ID$appWidgetId", null),
             hideSingleListName = p.getBoolean("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId", false),
-            showWidgetMic = p.getBoolean("$KEY_SHOW_WIDGET_MIC$appWidgetId", false)
+            showWidgetMic = p.getBoolean("$KEY_SHOW_WIDGET_MIC$appWidgetId", false),
+            layout = enumOr(p.getString("$KEY_LAYOUT$appWidgetId", null), WidgetSettings.Layout.BY_LIST),
+            assignedFilter = p.getString("$KEY_ASSIGNED_FILTER$appWidgetId", null) ?: "ANYONE",
+            typeFilter = p.getStringSet("$KEY_TYPE_FILTER$appWidgetId", null)
+                ?.mapNotNull { n -> TaskType.entries.firstOrNull { it.name == n } }?.toSet()
+                ?: TaskType.entries.toSet(),
+            openItemsIn = enumOr(p.getString("$KEY_OPEN_ITEMS_IN$appWidgetId", null), WidgetSettings.OpenItemsIn.APP),
+            mePersonId = p.getString("$KEY_ME_PERSON$appWidgetId", null),
+            quickAddPriority = enumOr(p.getString("$KEY_QUICK_ADD_PRIORITY$appWidgetId", null), TaskPriority.MEDIUM),
+            quickAddType = enumOr(p.getString("$KEY_QUICK_ADD_TYPE$appWidgetId", null), TaskType.TASK)
         )
     }
 
@@ -145,6 +203,13 @@ object WidgetSettingsManager {
             putString("$KEY_ACCOUNT_ID$appWidgetId", settings.accountId)
             putBoolean("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId", settings.hideSingleListName)
             putBoolean("$KEY_SHOW_WIDGET_MIC$appWidgetId", settings.showWidgetMic)
+            putString("$KEY_LAYOUT$appWidgetId", settings.layout.name)
+            putString("$KEY_ASSIGNED_FILTER$appWidgetId", settings.assignedFilter)
+            putStringSet("$KEY_TYPE_FILTER$appWidgetId", settings.typeFilter.map { it.name }.toSet())
+            putString("$KEY_OPEN_ITEMS_IN$appWidgetId", settings.openItemsIn.name)
+            putString("$KEY_ME_PERSON$appWidgetId", settings.mePersonId)
+            putString("$KEY_QUICK_ADD_PRIORITY$appWidgetId", settings.quickAddPriority.name)
+            putString("$KEY_QUICK_ADD_TYPE$appWidgetId", settings.quickAddType.name)
             apply()
         }
     }
@@ -175,6 +240,13 @@ object WidgetSettingsManager {
             remove("$KEY_ACCOUNT_ID$appWidgetId")
             remove("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId")
             remove("$KEY_SHOW_WIDGET_MIC$appWidgetId")
+            remove("$KEY_LAYOUT$appWidgetId")
+            remove("$KEY_ASSIGNED_FILTER$appWidgetId")
+            remove("$KEY_TYPE_FILTER$appWidgetId")
+            remove("$KEY_OPEN_ITEMS_IN$appWidgetId")
+            remove("$KEY_ME_PERSON$appWidgetId")
+            remove("$KEY_QUICK_ADD_PRIORITY$appWidgetId")
+            remove("$KEY_QUICK_ADD_TYPE$appWidgetId")
             apply()
         }
     }

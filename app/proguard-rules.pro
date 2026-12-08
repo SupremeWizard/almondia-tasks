@@ -18,6 +18,9 @@
 
 # Gson — widget data classes serialized to/from Glance state
 -keep class com.baer.hado.widget.WidgetListData { *; }
+-keep class com.baer.hado.almondia.Person { *; }
+-keep class com.baer.hado.almondia.TaskType { *; }
+-keep class com.baer.hado.almondia.TaskPriority { *; }
 -keep class com.baer.hado.widget.WidgetSettings { *; }
 -keep class com.baer.hado.widget.WidgetSettings$** { *; }
 
