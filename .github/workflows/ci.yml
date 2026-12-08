@@ -71,7 +71,7 @@ jobs:
             adb shell am start -W -n com.almond5.tasks.debug/com.baer.hado.ui.MainActivity
             sleep 8
             adb shell pidof com.almond5.tasks.debug || (adb logcat -d | tail -200; exit 1)
-            adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: " && exit 1 || true
+            if adb logcat -d -b crash | grep -q "com.almond5.tasks"; then adb logcat -d -b crash; exit 1; fi
             adb shell dumpsys appwidget | grep -q "com.almond5.tasks.debug" || (echo "widget provider not registered"; exit 1)
             adb exec-out screencap -p > launch.png
       - name: Upload screenshot
