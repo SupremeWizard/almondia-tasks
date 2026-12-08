@@ -46,15 +46,16 @@ data class TaskFilter(
         entityId !in excludedListIds && (listIds.isEmpty() || entityId in listIds)
 
     /**
-     * [me] is the signed-in user's person entity id. When it is unknown, the Me filter shows everything
-     * rather than hiding the whole widget.
+     * [me] is the signed-in user's person entity id. Me also accepts items with no Assigned header (unassigned
+     * items belong to the owner); a specific person stays strict. When [me] is unknown, the Me filter shows
+     * everything rather than hiding the whole widget.
      */
     fun accepts(task: ParsedTask, me: String?): Boolean {
         if (!acceptsList(task.entityId)) return false
         if (task.type !in types) return false
         return when (assigned) {
             AssignedFilter.Anyone -> true
-            AssignedFilter.Me -> me == null || task.assigned == me
+            AssignedFilter.Me -> me == null || task.assigned == null || task.assigned == me
             is AssignedFilter.Person -> task.assigned == assigned.entityId
         }
     }
