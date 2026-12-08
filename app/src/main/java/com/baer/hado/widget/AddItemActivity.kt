@@ -343,6 +343,16 @@ fun TodoListEditor(
         Log.d("HAdo", "addItem called with text='$text'")
         if (text.isBlank()) return
         val trimmed = text.trim()
+        // Almondia header so items added here read like quick-added ones.
+        val header = if (supportsDescription) {
+            val widgetSettings = widgetAppWidgetId?.let { WidgetSettingsManager.load(context, it) } ?: WidgetSettings()
+            com.baer.hado.almondia.QuickAddHeader.build(
+                today = java.time.LocalDate.now(),
+                mePersonId = AlmondiaStore.mePersonId(context, httpClient.accountId, widgetSettings),
+                priority = widgetSettings.quickAddPriority,
+                type = widgetSettings.quickAddType
+            )
+        } else null
         val knownItemUids = items.map { it.uid }.toSet()
         newItemText = ""
         val addPosition = AppPreferencesManager.loadAddItemPosition(context)
@@ -352,7 +362,7 @@ fun TodoListEditor(
         refocusTrigger++
 
         if (isLocalMode) {
-            val newItem = localStore?.addItem(entityId, trimmed, position = addPosition)
+            val newItem = localStore?.addItem(entityId, trimmed, header, position = addPosition)
             if (newItem != null) {
                 newlyAddedUids += newItem.uid
                 items = if (prepend) listOf(newItem) + items else items + listOf(newItem)
@@ -370,14 +380,21 @@ fun TodoListEditor(
         val tempItem = TodoItem(
             uid = "temp_${System.currentTimeMillis()}",
             summary = trimmed,
-            status = TodoItemStatus.NEEDS_ACTION
+            status = TodoItemStatus.NEEDS_ACTION,
+            description = header
         )
         newlyAddedUids += tempItem.uid
         items = if (prepend) listOf(tempItem) + items else items + listOf(tempItem)
 
         scope.launch(Dispatchers.IO) {
             try {
-                val payload = gson.toJson(mapOf("entity_id" to entityId, "item" to trimmed))
+                val payload = gson.toJson(
+                    buildMap {
+                        put("entity_id", entityId)
+                        put("item", trimmed)
+                        if (header != null) put("description", header)
+                    }
+                )
                 val response = httpClient.post("api/services/todo/add_item", payload)
                 if (response == null) {
                     withContext(Dispatchers.Main) {
@@ -475,27 +492,16 @@ fun TodoListEditor(
         job = scope.launch(Dispatchers.IO) {
             try {
                 delay(350) // debounce: wait for user to settle before sending to HA
-                val payload = gson.toJson(mapOf(
-                    "entity_id" to entityId,
-                    "item" to item.uid,
-                    "status" to newStatus
-                ))
-                val response = httpClient.post("api/services/todo/update_item", payload)
-                if (response == null) {
+                val ok = com.baer.hado.almondia.TaskCompletion.setCompleted(
+                    WidgetCompletionApi(httpClient), entityId, item.uid, completed = newStatus == "completed"
+                )
+                if (ok) {
+                    Log.d("HAdo", "toggleItem succeeded")
+                } else {
+                    Log.e("HAdo", "toggleItem failed")
                     withContext(Dispatchers.Main) {
                         items = items.map { if (it.uid == item.uid) item else it }
                         showError(R.string.error_toggle_failed)
-                    }
-                }
-                response?.use { resp ->
-                    if (resp.isSuccessful) {
-                        Log.d("HAdo", "toggleItem succeeded: ${resp.code}")
-                    } else {
-                        Log.e("HAdo", "toggleItem failed: ${resp.code} ${resp.body?.string()}")
-                        withContext(Dispatchers.Main) {
-                            items = items.map { if (it.uid == item.uid) item else it }
-                            showError(R.string.error_toggle_failed)
-                        }
                     }
                 }
                 onChanged()
@@ -1260,9 +1266,11 @@ private fun TodoItemRow(
                 )
             }
             // Description preview (first line only)
-            if (!item.description.isNullOrBlank()) {
+            val notesPreview = com.baer.hado.almondia.AlmondiaMeta.parse(item.description).notes
+                .lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+            if (!notesPreview.isNullOrBlank()) {
                 Text(
-                    text = item.description.lines().first(),
+                    text = notesPreview,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1537,7 +1545,9 @@ internal fun ItemDetailDialog(
     onMoveToList: (() -> Unit)? = null
 ) {
     var summary by remember { mutableStateOf(item.summary) }
-    var description by remember { mutableStateOf(item.description ?: "") }
+    // Almondia: the editor shows and edits the notes only; the header lines are kept as they are.
+    val meta = remember(item.description) { com.baer.hado.almondia.AlmondiaMeta.parse(item.description) }
+    var description by remember { mutableStateOf(meta.notes) }
     var dueString by remember { mutableStateOf(item.due) }
     var isEditingDescription by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -1566,6 +1576,20 @@ internal fun ItemDetailDialog(
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Description section
                 if (supportsDescription) {
+                    if (meta.hasHeaders) {
+                        Text(
+                            stringResource(R.string.label_header_summary),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                        Text(
+                            meta.headers.joinToString("\n") { (k, v) -> "$k: $v" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
                     Text(
                         stringResource(R.string.label_description),
                         style = MaterialTheme.typography.labelMedium,
@@ -1681,7 +1705,7 @@ internal fun ItemDetailDialog(
                 onSave(
                     item.copy(
                         summary = summary.trim(),
-                        description = description.ifBlank { null },
+                        description = meta.withNotes(description).ifBlank { null },
                         due = dueString
                     )
                 )

@@ -66,6 +66,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.baer.hado.R
+import com.baer.hado.almondia.QuickAddHeader
 import com.baer.hado.data.local.AddItemPosition
 import com.baer.hado.data.local.AppPreferencesManager
 import com.baer.hado.data.local.LocalTodoStore
@@ -123,6 +124,7 @@ class QuickAddActivity : ComponentActivity() {
         }
 
         val supportsDueDate = TodoListFeature.hasFeature(supportedFeatures, TodoListFeature.SET_DUE_DATE_ON_ITEM)
+        val supportsDescription = TodoListFeature.hasFeature(supportedFeatures, TodoListFeature.SET_DESCRIPTION_ON_ITEM)
 
         setContent {
             HadoTheme {
@@ -131,7 +133,7 @@ class QuickAddActivity : ComponentActivity() {
                     supportsDueDate = supportsDueDate,
                     startVoice = startVoice,
                     onAdd = { text, due ->
-                        persist(entityId, text, due?.toString(), isLocalMode, accountId, targetAppWidgetId)
+                        persist(entityId, text, due?.toString(), isLocalMode, accountId, targetAppWidgetId, supportsDescription)
                     },
                     onOpenList = {
                         startActivity(Intent(this, AddItemActivity::class.java).apply {
@@ -155,17 +157,28 @@ class QuickAddActivity : ComponentActivity() {
         due: String?,
         isLocalMode: Boolean,
         accountId: String?,
-        appWidgetId: Int?
+        appWidgetId: Int?,
+        supportsDescription: Boolean
     ) {
         val appContext = applicationContext
         val position = AppPreferencesManager.loadAddItemPosition(appContext)
+        // Almondia header (Priority, Added, Assigned, Type) so the card reads the item like its own.
+        val description = if (supportsDescription) {
+            val settings = appWidgetId?.let { WidgetSettingsManager.load(appContext, it) } ?: WidgetSettings()
+            QuickAddHeader.build(
+                today = LocalDate.now(),
+                mePersonId = AlmondiaStore.mePersonId(appContext, accountId, settings),
+                priority = settings.quickAddPriority,
+                type = settings.quickAddType
+            )
+        } else null
         saveScope.launch {
             saveMutex.withLock {
                 if (isLocalMode) {
-                    val item = LocalTodoStore(appContext).addItem(entityId, text, due = due, position = position)
+                    val item = LocalTodoStore(appContext).addItem(entityId, text, description, due = due, position = position)
                     WidgetStateMutator.addItem(appContext, accountId, entityId, item, position, appWidgetId)
                 } else {
-                    addToHomeAssistant(entityId, text, due, accountId, appWidgetId, position)
+                    addToHomeAssistant(entityId, text, description, due, accountId, appWidgetId, position)
                 }
                 if (appWidgetId != null) {
                     TodoWidgetWorker.enqueueOneTime(appContext, appWidgetId)
@@ -179,6 +192,7 @@ class QuickAddActivity : ComponentActivity() {
     private suspend fun addToHomeAssistant(
         entityId: String,
         text: String,
+        description: String?,
         due: String?,
         accountId: String?,
         appWidgetId: Int?,
@@ -193,6 +207,7 @@ class QuickAddActivity : ComponentActivity() {
             uid = "temp_${System.nanoTime()}",
             summary = text,
             status = TodoItemStatus.NEEDS_ACTION,
+            description = description,
             due = due
         )
         WidgetStateMutator.addItem(appContext, accountId, entityId, tempItem, position, appWidgetId)
@@ -202,6 +217,7 @@ class QuickAddActivity : ComponentActivity() {
             val body = buildMap {
                 put("entity_id", entityId)
                 put("item", text)
+                if (description != null) put("description", description)
                 if (due != null) put("due_date", due)
             }
             val ok = httpClient.post("api/services/todo/add_item", gson.toJson(body))?.use { resp ->
