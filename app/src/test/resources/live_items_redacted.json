@@ -1,0 +1,251 @@
+[
+ {
+  "list": "todo.personal",
+  "summary": "Item 1",
+  "uid": "uid-01",
+  "status": "needs_action",
+  "due": "2026-12-09T11:45:00-08:00",
+  "description": "Priority: Medium\nAdded: 2026-12-02\nAssigned: person.ophir\nType: Alarm\nRing: office\nColor: #C8102E\nIcon: mdi:soccer\nSong: Example Song - Example Artist\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.personal",
+  "summary": "Item 2",
+  "uid": "uid-02",
+  "status": "needs_action",
+  "due": "2026-12-09T11:45:00-08:00",
+  "description": "Priority: Medium\nAdded: 2026-12-02\nAssigned: person.amit\nType: Alarm\nRing: office\nColor: #0A2A8F\nIcon: mdi:soccer\nImage: https://example.com/logo.png\nSong: Example Song - Example Artist\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.personal",
+  "summary": "Item 3",
+  "uid": "uid-03",
+  "status": "needs_action",
+  "due": "2026-12-12T06:45:00-08:00",
+  "description": "Priority: Medium\nAdded: 2026-12-02\nAssigned: person.ophir\nType: Alarm\nRing: office\nColor: #C8102E\nIcon: mdi:soccer\nImage: https://example.com/logo.png\nSong: Example Song - Example Artist\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.personal",
+  "summary": "Item 4",
+  "uid": "uid-04",
+  "status": "needs_action",
+  "due": "2026-12-13T05:45:00-08:00",
+  "description": "Priority: Medium\nAdded: 2026-12-02\nAssigned: person.amit\nType: Alarm\nRing: office\nColor: #0A2A8F\nIcon: mdi:soccer\nImage: https://example.com/logo.png\nSong: Example Song - Example Artist\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.personal",
+  "summary": "Item 5",
+  "uid": "uid-05",
+  "status": "needs_action",
+  "due": "2026-12-13T13:10:00-08:00",
+  "description": "Priority: Medium\nAdded: 2026-12-02\nAssigned: person.amit\nType: Alarm\nRing: office\nColor: #002244\nIcon: mdi:soccer\nImage: https://example.com/logo.png\nSong: Example Song - Example Artist\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 6",
+  "uid": "uid-06",
+  "status": "needs_action",
+  "description": "Priority: Low\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE"
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 7",
+  "uid": "uid-07",
+  "status": "needs_action",
+  "description": "Priority: Medium\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE"
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 8",
+  "uid": "uid-08",
+  "status": "needs_action",
+  "description": "Priority: High\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE"
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 9",
+  "uid": "uid-09",
+  "status": "needs_action",
+  "description": "Priority: High\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE"
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 10",
+  "uid": "uid-10",
+  "status": "needs_action",
+  "description": "Priority: High\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE"
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 11",
+  "uid": "uid-11",
+  "status": "needs_action",
+  "description": "Priority: Medium\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE"
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 12",
+  "uid": "uid-12",
+  "status": "needs_action",
+  "due": "2026-12-05",
+  "description": "Priority: Low\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nUpdate 2026-12-05: sed do eiusmod tempor incididunt ut labore."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 13",
+  "uid": "uid-13",
+  "status": "needs_action",
+  "description": "Priority: Low\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE"
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 14",
+  "uid": "uid-14",
+  "status": "needs_action",
+  "due": "2026-12-02",
+  "description": "Priority: High\nAdded: 2026-11-25\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit.\n\nUpdate 2026-12-05: sed do eiusmod tempor incididunt ut labore."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 15",
+  "uid": "uid-15",
+  "status": "needs_action",
+  "description": "Priority: Medium\nAdded: 2026-12-03\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 16",
+  "uid": "uid-16",
+  "status": "needs_action",
+  "description": "Priority: Medium\nAdded: 2026-12-05\nAssigned: person.amit\nType: Task\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 17",
+  "uid": "uid-17",
+  "status": "needs_action",
+  "description": "Priority: High\nAdded: 2026-12-05\nAssigned: person.amit\nType: Task\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 18",
+  "uid": "uid-18",
+  "status": "needs_action",
+  "description": "Priority: Medium\nAdded: 2026-12-05\nAssigned: person.amit\nType: Task\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 19",
+  "uid": "uid-19",
+  "status": "needs_action",
+  "description": "Priority: Medium\nAdded: 2026-12-05\nAssigned: person.amit\nType: Task\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 20",
+  "uid": "uid-20",
+  "status": "needs_action",
+  "description": "Priority: Low\nAdded: 2026-12-05\nAssigned: person.amit\nType: Task\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.home_lab",
+  "summary": "Item 21",
+  "uid": "uid-21",
+  "status": "needs_action",
+  "due": "2026-12-10",
+  "description": "Priority: Low\nAdded: 2026-12-07\nAssigned: person.amit\nType: Task\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Update 2026-12-05: sed do eiusmod tempor incididunt ut labore."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 22",
+  "uid": "uid-22",
+  "status": "needs_action",
+  "due": "2026-12-31",
+  "description": "Priority: High\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 23",
+  "uid": "uid-23",
+  "status": "needs_action",
+  "due": "2027-01-16",
+  "description": "Priority: High\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 24",
+  "uid": "uid-24",
+  "status": "needs_action",
+  "due": "2027-05-01",
+  "description": "Priority: High\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 25",
+  "uid": "uid-25",
+  "status": "needs_action",
+  "due": "2027-09-16",
+  "description": "Priority: Medium\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 26",
+  "uid": "uid-26",
+  "status": "needs_action",
+  "due": "2027-11-01",
+  "description": "Priority: High\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 27",
+  "uid": "uid-27",
+  "status": "needs_action",
+  "due": "2032-11-30",
+  "description": "Priority: Medium\nAdded: 2026-11-24\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 28",
+  "uid": "uid-28",
+  "status": "needs_action",
+  "due": "2026-12-05",
+  "description": "Priority: Medium\nAdded: 2026-11-30\nAssigned: person.amit"
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 29",
+  "uid": "uid-29",
+  "status": "needs_action",
+  "due": "2026-12-15",
+  "description": "Priority: High\nAdded: 2026-12-01\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 30",
+  "uid": "uid-30",
+  "status": "needs_action",
+  "due": "2026-12-16",
+  "description": "Priority: Medium\nAdded: 2026-12-02\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.finance",
+  "summary": "Item 31",
+  "uid": "uid-31",
+  "status": "needs_action",
+  "due": "2026-12-20",
+  "description": "Priority: Medium\nAdded: 2026-12-04\nAssigned: person.amit\nSession: https://claude.ai/code/session_EXAMPLE\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit."
+ },
+ {
+  "list": "todo.deliveries",
+  "summary": "Item 32",
+  "uid": "uid-32",
+  "status": "needs_action",
+  "description": "Ordered Dec 1, not shipped yet. Track: https://example.com/track?id=1&po=2 Order 123"
+ },
+ {
+  "list": "todo.deliveries",
+  "summary": "Item 33",
+  "uid": "uid-33",
+  "status": "needs_action",
+  "description": "Ordered Dec 6, not shipped yet, FedEx or UPS Ground, no date given. Order J0"
+ }
+]

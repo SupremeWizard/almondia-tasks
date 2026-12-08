@@ -20,6 +20,7 @@ datastore = "1.1.1"
 material3 = "1.2.1"
 markwon = "4.6.2"
 iconics = "5.5.0-b01"
+junit = "4.13.2"
 
 [libraries]
 # Compose BOM
@@ -79,6 +80,10 @@ androidx-datastore = { group = "androidx.datastore", name = "datastore-preferenc
 markwon-core = { group = "io.noties.markwon", name = "core", version.ref = "markwon" }
 markwon-strikethrough = { group = "io.noties.markwon", name = "ext-strikethrough", version.ref = "markwon" }
 markwon-tables = { group = "io.noties.markwon", name = "ext-tables", version.ref = "markwon" }
+
+# Unit tests
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
