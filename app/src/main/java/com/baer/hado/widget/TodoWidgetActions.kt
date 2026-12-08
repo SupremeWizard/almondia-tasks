@@ -9,7 +9,6 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
-import com.baer.hado.almondia.DeepLinks
 import com.baer.hado.almondia.TaskCompletion
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.model.TodoItem
@@ -53,32 +52,6 @@ class OpenAppAction : ActionCallback {
 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
-    }
-}
-
-/** Title bar tap: Tasks & Reminders in the HA Companion app, else this app. */
-class OpenTasksAction : ActionCallback {
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters
-    ) {
-        if (startDeepLink(context, DeepLinks.TITLE)) return
-        OpenAppAction().onAction(context, glanceId, parameters)
-    }
-}
-
-/** Starts a homeassistant:// link; false when no app (the HA Companion app) handles it. */
-internal fun startDeepLink(context: Context, uri: String): Boolean {
-    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    if (intent.resolveActivity(context.packageManager) == null) return false
-    return try {
-        context.startActivity(intent)
-        true
-    } catch (_: android.content.ActivityNotFoundException) {
-        false
     }
 }
 
@@ -288,12 +261,6 @@ class ViewItemAction : ActionCallback {
         val itemJson = parameters[PARAM_ITEM_JSON] ?: return
         val appWidgetId = parameters[PARAM_WIDGET_ID]?.toIntOrNull()
             ?.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-
-        // Open in Tasks & Reminders when asked and the Companion app is there; else the in-app view.
-        val openInHa = appWidgetId != null &&
-            WidgetSettingsManager.load(context, appWidgetId).openItemsIn == WidgetSettings.OpenItemsIn.TASKS_AND_REMINDERS
-        val itemUid = parameters[PARAM_ITEM_UID]
-        if (openInHa && itemUid != null && startDeepLink(context, DeepLinks.item(entityId, itemUid))) return
 
         // Float only the detail dialog over the home screen (translucent activity),
         // rather than opening the full list editor in the app.

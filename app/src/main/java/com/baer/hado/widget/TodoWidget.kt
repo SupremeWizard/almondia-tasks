@@ -24,6 +24,9 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
+import android.content.Intent
+import com.baer.hado.almondia.DeepLinks
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
@@ -179,6 +182,15 @@ class TodoWidget : GlanceAppWidget() {
             })
         }
 
+        // Decided at compose time: launching from a callback hits background activity launch limits.
+        val openInCompanion = settings.openItemsIn == WidgetSettings.OpenItemsIn.TASKS_AND_REMINDERS &&
+            companionResolves(context)
+        val titleAction: Action = if (openInCompanion) {
+            actionStartActivity(deepLinkIntent(DeepLinks.TITLE))
+        } else {
+            actionRunCallback<OpenAppAction>()
+        }
+
         val hideListHeader = settings.hideSingleListName && lists.size == 1 && !rowContext.agenda
         val singleAddTarget = hideListHeader || rowContext.agenda
         val showMic = settings.showWidgetMic && VoiceInput.isAvailable(context)
@@ -212,7 +224,7 @@ class TodoWidget : GlanceAppWidget() {
                     Row(
                         modifier = GlanceModifier
                             .defaultWeight()
-                            .clickable(actionRunCallback<OpenTasksAction>()),
+                            .clickable(titleAction),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Image(
@@ -305,7 +317,7 @@ class TodoWidget : GlanceAppWidget() {
                     items(rows, itemId = { it.stableId }) { row ->
                         when (row) {
                             is WidgetRow.Header -> ListHeader(row.entityId, row.name, row.iconType, row.iconValue, row.supportedFeatures, row.isFirstHeader, settings, anyListHasIcon, appWidgetId, showMic)
-                            is WidgetRow.Item -> TodoItemRow(row.item, row.entityId, row.listName, row.supportedFeatures, settings, pendingToggleIds.contains(pendingToggleKey(row.entityId, row.item.uid)), appWidgetId, rowContext)
+                            is WidgetRow.Item -> TodoItemRow(row.item, row.entityId, row.listName, row.supportedFeatures, settings, pendingToggleIds.contains(pendingToggleKey(row.entityId, row.item.uid)), appWidgetId, rowContext, openInCompanion)
                             is WidgetRow.SectionHeader -> SectionHeaderRow(row.label, settings)
                             is WidgetRow.EmptyHint -> EmptyHintRow(settings, if (rowContext.agenda) R.string.widget_agenda_empty else R.string.widget_all_done)
                             is WidgetRow.AddRow -> AddRow(lists.first(), settings, appWidgetId, showMic)
@@ -509,7 +521,7 @@ class TodoWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun TodoItemRow(item: TodoItem, entityId: String, listName: String, supportedFeatures: Int?, settings: WidgetSettings, isPending: Boolean, appWidgetId: String, rowContext: RowContext) {
+    private fun TodoItemRow(item: TodoItem, entityId: String, listName: String, supportedFeatures: Int?, settings: WidgetSettings, isPending: Boolean, appWidgetId: String, rowContext: RowContext, openInCompanion: Boolean) {
         val task = ParsedTask.from(entityId, listName, item, rowContext.zone)
         val itemColor = HexColor.parse(task.color)
         val vertPad = settings.itemHeight.rowVerticalPaddingDp.dp
@@ -526,7 +538,9 @@ class TodoWidget : GlanceAppWidget() {
             )
         )
 
-        val viewAction = actionRunCallback<ViewItemAction>(
+        val viewAction: Action = if (openInCompanion) {
+            actionStartActivity(deepLinkIntent(DeepLinks.item(entityId, item.uid)))
+        } else actionRunCallback<ViewItemAction>(
             actionParametersOf(
                 ViewItemAction.PARAM_ENTITY_ID to entityId,
                 ViewItemAction.PARAM_LIST_NAME to listName,
@@ -660,6 +674,13 @@ class TodoWidget : GlanceAppWidget() {
 
         return ""
     }
+
+    private fun deepLinkIntent(uri: String): Intent =
+        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** True when the HA Companion app handles homeassistant:// links. */
+    private fun companionResolves(context: Context): Boolean =
+        deepLinkIntent(DeepLinks.TITLE).resolveActivity(context.packageManager) != null
 
     @StringRes
     private fun agendaLabel(group: AgendaGroup): Int = when (group) {
