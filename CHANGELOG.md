@@ -5,6 +5,21 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1-almondia.1] - 2026-12-08
+
+### Added
+- Agenda layout: one merged list across all to-do lists, grouped Overdue, Today, Tomorrow, This week, Later, No date, sorted by due, priority and age
+- Tasks & Reminders fields on every row: priority, type (reminder, alarm, repeat), assignee initials and category color
+- Widget filters: assigned to anyone, me (same rule as the card's Mine view) or a person; task types; Deliveries and Shopping hidden by default
+- Tapping an item opens it in Home Assistant's Tasks & Reminders page (Companion app); the title opens the page
+- Completing an item uses `almondia_policy.task_action` when available, so repeating items roll forward
+- Quick add writes the Tasks & Reminders header (Priority, Added, Assigned, Type); editing keeps existing headers
+
+### Changed
+- App renamed Almondia Tasks (`com.almond5.tasks`), installs alongside HAdo
+- Overdue notifications are off by default (Home Assistant already sends them)
+- Releases are signed APKs on GitHub for Obtainium; Google Play publishing removed
+
 ## [1.4.1] - 2026-11-20
 
 ### Fixed

@@ -1,3 +1,20 @@
+# Almondia Tasks
+
+A fork of [HAdo](https://github.com/IT-BAER/hado) tuned for the Almondia household's Home Assistant
+**Tasks & Reminders**: one merged agenda widget across all to-do lists, sorted by urgency, with priority, type,
+assignee and category color, and checkboxes that complete items through the household's task logic
+(`almondia_policy.task_action`, so repeating items roll forward). Tapping an item opens it in the Home Assistant
+Companion app's Tasks & Reminders page.
+
+- Install: [Obtainium](https://github.com/ImranR98/Obtainium), add this repo's URL, install the latest release.
+- Design and acceptance tests: [docs/ALMONDIA-SPEC.md](docs/ALMONDIA-SPEC.md).
+- Builds: every push runs CI (build, unit tests, lint, emulator smoke test); tags `v*` publish a signed APK.
+- Works with any Home Assistant too: without the Almondia headers and service it behaves like HAdo.
+
+All credit for the app itself goes to HAdo and its contributors. Upstream README follows.
+
+---
+
 # <img src="ASSETS/logo.png" alt="HAdo Logo" width="48" align="top"> HAdo
 
 Privacy-first Android home screen widget for your Home Assistant to-do lists.

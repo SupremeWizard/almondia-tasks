@@ -1,36 +1,15 @@
-name: Release to Google Play & GitHub
+name: Release
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version to release (e.g., 1.0.1)'
-        required: true
-        type: string
-      confirm_release:
-        description: 'Type "RELEASE" to confirm deployment to Google Play'
-        required: true
-        type: string
-      track:
-        description: 'Google Play deployment track'
-        required: true
-        default: 'internal'
-        type: choice
-        options:
-          - internal
-          - alpha
-          - beta
-          - production
-      is_prerelease:
-        description: 'Mark GitHub release as pre-release (uncheck for stable/production releases)'
-        required: false
-        type: boolean
-        default: true
-
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build, e.g. v1.4.1-almondia.1'
+        required: true
+        type: string
 
 concurrency:
   group: release-${{ github.ref }}
@@ -38,108 +17,75 @@ concurrency:
 
 jobs:
   release:
-    name: Build & Release
+    name: Build signed APK and publish GitHub release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Extract version & pre-release flag
-        id: version
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_VERSION: ${{ github.event.inputs.version }}
-          INPUT_PRERELEASE: ${{ github.event.inputs.is_prerelease }}
-        run: |
-          if [ "$EVENT_NAME" == "workflow_dispatch" ]; then
-            TAG="$INPUT_VERSION"
-            IS_PRERELEASE="$INPUT_PRERELEASE"
-          else
-            TAG="${GITHUB_REF#refs/tags/v}"
-            IS_PRERELEASE="false"
-          fi
-          echo "name=$TAG" >> $GITHUB_OUTPUT
-          echo "is_prerelease=$IS_PRERELEASE" >> $GITHUB_OUTPUT
-
-      - name: Setup Java
-        uses: actions/setup-java@v6
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Decode Release Keystore
+      - name: Resolve tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > app/release.keystore
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; else TAG="${GITHUB_REF#refs/tags/}"; fi
+          echo "name=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Build Release APK & AAB
+      # The keystore is committed encrypted (signing/release.jks.enc, AES-256, PBKDF2).
+      # One secret, RELEASE_KEYSTORE_PASSPHRASE, decrypts it and is also the store and key password.
+      - name: Decrypt keystore
+        env:
+          PASSPHRASE: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
+        run: |
+          if [ -z "$PASSPHRASE" ]; then echo "RELEASE_KEYSTORE_PASSPHRASE secret missing"; exit 1; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in signing/release.jks.enc \
+            -out "$RUNNER_TEMP/release.keystore" -pass env:PASSPHRASE
+
+      - name: Test and build release APK
+        env:
+          RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
+          RELEASE_KEY_ALIAS: almondia-tasks
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease bundleRelease
+          ./gradlew testReleaseUnitTest assembleRelease
+
+      - name: Verify signature and rename
+        id: apk
         env:
-          RELEASE_KEYSTORE_FILE: ${{ github.workspace }}/app/release.keystore
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-
-      - name: Extract Changelog Entry
-        id: changelog
+          TAG: ${{ steps.tag.outputs.name }}
         run: |
-          CHANGELOG_CONTENT=$(awk '/^## \[/ { if (count++) exit; next } { if (count) print }' CHANGELOG.md | sed '/^---/Q' | sed '/^$/d')
-          EOF=$(dd if=/dev/urandom bs=15 count=1 2>/dev/null | base64)
-          echo "body<<$EOF" >> "$GITHUB_OUTPUT"
-          echo "$CHANGELOG_CONTENT" >> "$GITHUB_OUTPUT"
-          echo "$EOF" >> "$GITHUB_OUTPUT"
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | tee signer.txt
+          grep -q "CN=Almondia Tasks" signer.txt
+          OUT="AlmondiaTasks-${TAG}.apk"
+          mv "$APK" "$OUT"
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
 
-      - name: Generate Play Store What's New
+      - name: Release notes from CHANGELOG
         run: |
-          TRIMMED_NOTES=$(awk '
-            /^## \[/ { if (section++) exit; next }
-            section && /^- / {
-              sub(/^- /, "• ")
-              candidate = out ? out "\n" $0 : $0
-              if (length(candidate) <= 500 && count < 4) {
-                out = candidate
-                count++
-              }
-            }
-            END { print out }
-          ' CHANGELOG.md)
+          awk '/^## \[/ { if (count++) exit; next } { if (count) print }' CHANGELOG.md | sed '/^---/Q' > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md" > notes.md
 
-          mkdir -p whatsnew
-          if [ -z "$TRIMMED_NOTES" ]; then
-            TRIMMED_NOTES=$(cat whatsnew/whatsnew-en-US)
-          fi
-
-          printf '%s\n' "$TRIMMED_NOTES" > whatsnew/whatsnew-en-US
-
-      - name: Deploy to Google Play
-        if: |
-          (github.event_name == 'workflow_dispatch' && github.event.inputs.confirm_release == 'RELEASE') ||
-          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.baer.hado
-          releaseFiles: app/build/outputs/bundle/release/*.aab
-          tracks: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.track || 'internal' }}
-          # Internal goes live to testers at once; other tracks stay drafts for a manual rollout.
-          status: ${{ (github.event_name != 'workflow_dispatch' || github.event.inputs.track == 'internal') && 'completed' || 'draft' }}
-          whatsNewDirectory: whatsnew
-
-      - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ steps.version.outputs.name }}
-          name: v${{ steps.version.outputs.name }}
-          body: ${{ steps.changelog.outputs.body }}
-          prerelease: ${{ steps.version.outputs.is_prerelease == 'true' }}
-          files: app/build/outputs/apk/release/*.apk
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: Almondia Tasks ${{ steps.tag.outputs.name }}
+          body_path: notes.md
+          files: ${{ steps.apk.outputs.file }}
+          make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
