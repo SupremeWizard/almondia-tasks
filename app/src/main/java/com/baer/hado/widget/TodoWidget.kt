@@ -184,7 +184,7 @@ class TodoWidget : GlanceAppWidget() {
                         )
                         Spacer(GlanceModifier.width(6.dp))
                         Text(
-                            text = settings.customTitle.ifBlank { LocalContext.current.getString(R.string.app_name) },
+                            text = settings.customTitle.ifBlank { LocalContext.current.getString(R.string.widget_default_title) },
                             style = TextStyle(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = settings.fontSize.titleSp.sp,

@@ -763,8 +763,14 @@ private fun AboutSection() {
         HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
 
         SettingsItem(
-            headline = stringResource(R.string.label_developer),
+            headline = stringResource(R.string.label_based_on),
             trailingText = "IT-BAER",
+            onClick = {
+                openExternalUrl(
+                    context = context,
+                    url = "https://github.com/IT-BAER/hado"
+                )
+            },
             leadingContent = {
                 Icon(
                     Icons.Default.Person,

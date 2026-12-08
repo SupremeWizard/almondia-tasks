@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">HAdo</string>
-    <string name="widget_name">HAdo 待办</string>
+    <string name="app_name">Almondia Tasks</string>
+    <string name="widget_name">Almondia Tasks</string>
     <string name="widget_description">Home Assistant 待办清单小组件</string>
 
     <!-- Login -->

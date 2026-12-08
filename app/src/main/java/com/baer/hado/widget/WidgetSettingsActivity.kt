@@ -531,7 +531,7 @@ private fun WidgetSettingsScreen(
                     value = customTitle,
                     onValueChange = { customTitle = it },
                     label = { Text(stringResource(R.string.settings_widget_title)) },
-                    placeholder = { Text(stringResource(R.string.app_name)) },
+                    placeholder = { Text(stringResource(R.string.widget_default_title)) },
                     singleLine = true,
                     enabled = showTitle,
                     modifier = Modifier

@@ -18,11 +18,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.baer.hado"
+        applicationId = "com.almond5.tasks"
         minSdk = 33
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.4.1"
+        versionCode = 1000
+        versionName = "1.4.1-almondia.1"
 
         manifestPlaceholders["appAuthRedirectScheme"] = "hado"
     }
