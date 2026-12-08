@@ -59,12 +59,9 @@ class OverdueNotificationActionWorker @AssistedInject constructor(
                         return Result.retry()
                     }
                 } else {
-                    val payload = Gson().toJson(
-                        mapOf("entity_id" to listId, "item" to itemUid, "status" to "completed")
+                    val ok = com.baer.hado.almondia.TaskCompletion.complete(
+                        com.baer.hado.widget.WidgetCompletionApi(WidgetHttpClient(appContext, accountId)), listId, itemUid
                     )
-                    val ok = WidgetHttpClient(appContext, accountId)
-                        .post("api/services/todo/update_item", payload)
-                        ?.use { it.isSuccessful } ?: false
                     if (!ok) return Result.retry()
                 }
                 TodoWidgetWorker.enqueueOneTime(appContext)

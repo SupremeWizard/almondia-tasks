@@ -146,15 +146,17 @@ class TodoRepository @Inject constructor(
             return Result.success(Unit)
         }
         return try {
-            val status = if (completed) "completed" else "needs_action"
-            val body = mapOf(
-                "entity_id" to entityId,
-                "item" to itemUid,
-                "status" to status
-            )
-            val response = apiService.updateTodoItem(body)
-            if (response.isSuccessful) Result.success(Unit)
-            else Result.failure(Exception("Failed to update item: ${response.code()}"))
+            val api = object : com.baer.hado.almondia.CompletionApi {
+                override suspend fun taskAction(entityId: String, uid: String, action: String): Int? = try {
+                    apiService.taskAction(mapOf("entity_id" to entityId, "uid" to uid, "action" to action)).code()
+                } catch (_: java.io.IOException) { null }
+
+                override suspend fun todoUpdateStatus(entityId: String, uid: String, status: String): Int? = try {
+                    apiService.updateTodoItem(mapOf("entity_id" to entityId, "item" to uid, "status" to status)).code()
+                } catch (_: java.io.IOException) { null }
+            }
+            if (com.baer.hado.almondia.TaskCompletion.setCompleted(api, entityId, itemUid, completed)) Result.success(Unit)
+            else Result.failure(Exception("Failed to update item"))
         } catch (e: Exception) {
             Result.failure(e)
         }

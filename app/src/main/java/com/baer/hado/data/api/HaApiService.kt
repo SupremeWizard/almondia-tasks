@@ -24,6 +24,9 @@ interface HaApiService {
     @POST("api/services/todo/update_item")
     suspend fun updateTodoItem(@Body body: Map<String, String>): Response<ResponseBody>
 
+    @POST("api/services/almondia_policy/task_action")
+    suspend fun taskAction(@Body body: Map<String, String>): Response<ResponseBody>
+
     @POST("api/services/todo/remove_item")
     suspend fun removeTodoItem(@Body body: Map<String, String>): Response<ResponseBody>
 }
