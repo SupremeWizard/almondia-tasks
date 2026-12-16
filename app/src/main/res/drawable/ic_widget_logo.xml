@@ -1,11 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The Shaked Crest, traced from the Almondia driveway design (Sep 2026). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Checklist icon -->
-    <path
-        android:fillColor="#000000"
-        android:pathData="M3,13h2v-2H3v2zM3,17h2v-2H3v2zM3,9h2V7H3v2zM7,13h14v-2H7v2zM7,17h14v-2H7v2zM7,7v2h14V7H7z" />
+    <group
+        android:scaleX="0.02609"
+        android:scaleY="0.02609"
+        android:translateX="6.47"
+        android:translateY="0.848">
+        <path
+            android:pathData="M185.5,77 A150,150 0 0 0 64,255 C70,290 105,312 135,340 C165,368 178.5,400 178.5,440 A138.4,138.4 0 0 1 50,578 L211.5,822 L373,578 A138.4,138.4 0 0 1 244.5,440 C244.5,400 258,368 288,340 C318,312 353,290 359,255 A150,150 0 0 0 237.5,77"
+            android:strokeColor="#000000"
+            android:strokeWidth="34"
+            android:strokeLineJoin="miter"
+            android:strokeMiterLimit="10" />
+        <path
+            android:pathData="M212.5,25 L212.5,199"
+            android:strokeColor="#000000"
+            android:strokeWidth="34" />
+    </group>
 </vector>

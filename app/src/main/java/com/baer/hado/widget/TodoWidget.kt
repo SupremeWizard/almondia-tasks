@@ -358,9 +358,9 @@ class TodoWidget : GlanceAppWidget() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
-                        provider = ImageProvider(R.mipmap.ic_launcher_monochrome),
+                        provider = ImageProvider(R.drawable.ic_widget_logo),
                         contentDescription = null,
-                        modifier = GlanceModifier.size(if (compact) 32.dp else 40.dp),
+                        modifier = GlanceModifier.size(if (compact) 22.dp else 28.dp),
                         colorFilter = ColorFilter.tint(GlanceTheme.colors.primary)
                     )
                     Spacer(GlanceModifier.width(2.dp))

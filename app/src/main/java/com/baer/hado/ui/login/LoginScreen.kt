@@ -149,11 +149,11 @@ private fun LoginForm(
             shape = MaterialTheme.shapes.large
         ) {
             androidx.compose.material3.Icon(
-                painter = painterResource(id = R.mipmap.ic_launcher_monochrome),
+                painter = painterResource(id = R.drawable.ic_widget_logo),
                 contentDescription = null,
                 modifier = Modifier
                     .padding(20.dp)
-                    .size(72.dp),
+                    .size(64.dp),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }

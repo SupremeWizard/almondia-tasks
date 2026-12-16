@@ -5,6 +5,23 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0-almond5.1] - 2026-12-16
+
+### Changed
+- App renamed Almond5 Todo, with the Shaked Crest as its icon, widget logo and themed (monochrome) icon. Same package, so it updates in place
+- Widget restyled in Material You: system corner radius, theme colors, medium-weight title, cleaner rows and round checkboxes
+- Every widget row shows its list's icon
+- Add is a fixed "+" in the widget header instead of the last row of the list
+- Tapping an item, or "+", opens a structured editor (title, list, type, priority, due date and time, assignee, repeat, notes, other details) instead of the raw text. Home Assistant can still be chosen per widget in Open items in
+- App settings and widget settings restyled to modern Android settings: collapsing title, grouped cards, switches and choice dialogs
+
+### Added
+- Theme setting: Dark, Light or Follow system setting, for the app and the widget
+- Widget setting Show description (off by default) shows an item's notes under its title
+
+### Removed
+- Links to the upstream author's site, privacy page and donations in Settings and on the home screen
+
 ## [1.4.1-almondia.1] - 2026-12-08
 
 ### Added

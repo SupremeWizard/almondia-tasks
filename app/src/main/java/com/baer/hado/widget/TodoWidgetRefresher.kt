@@ -2,7 +2,6 @@ package com.baer.hado.widget
 
 import android.content.Context
 import android.util.Log
-import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +21,8 @@ object TodoWidgetRefresher {
 
     suspend fun refreshAll(context: Context) {
         try {
-            TodoWidget().updateAll(context.applicationContext)
+            // Bumps each widget's render stamp so running Glance sessions recompose (theme changes).
+            TodoWidget.refreshAllNow(context.applicationContext)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -84,7 +84,7 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           target_commitish: ${{ github.sha }}
-          name: Almondia Tasks ${{ steps.tag.outputs.name }}
+          name: Almond5 Todo ${{ steps.tag.outputs.name }}
           body_path: notes.md
           files: ${{ steps.apk.outputs.file }}
           make_latest: true
