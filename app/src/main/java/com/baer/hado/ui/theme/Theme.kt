@@ -13,6 +13,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.baer.hado.data.local.AppPreferencesManager
+import com.baer.hado.data.local.ThemeMode
 
 private val LightColorScheme = lightColorScheme(
     primary = Primary,
@@ -76,9 +78,19 @@ private val DarkColorScheme = darkColorScheme(
     scrim = Scrim
 )
 
+/** The saved theme choice, as Compose state so a change in Settings redraws open screens. */
+val LocalThemeMode = androidx.compose.runtime.compositionLocalOf<ThemeMode?> { null }
+
+@Composable
+fun appDarkTheme(): Boolean {
+    val context = LocalContext.current
+    val mode = LocalThemeMode.current ?: AppPreferencesManager.loadThemeMode(context)
+    return mode.isDark(isSystemInDarkTheme())
+}
+
 @Composable
 fun HadoTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = appDarkTheme(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {

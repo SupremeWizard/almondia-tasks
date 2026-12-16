@@ -11,6 +11,22 @@ enum class AddItemPosition {
 }
 
 /**
+ * App-wide light/dark choice. Applies to the app's screens, dialogs and the home screen widget.
+ */
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK;
+
+    /** Resolves the mode against the system's current night setting. */
+    fun isDark(systemIsDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemIsDark
+        LIGHT -> false
+        DARK -> true
+    }
+}
+
+/**
  * Consolidated manager for app-level user preferences stored in SharedPreferences.
  */
 object AppPreferencesManager {
@@ -21,9 +37,30 @@ object AppPreferencesManager {
     private const val KEY_HIDE_COMPLETED = "app_hide_completed"
     private const val KEY_HIDDEN_LISTS = "hidden_list_ids"
     private const val KEY_LIST_ORDER = "list_order_json"
+    private const val KEY_THEME_MODE = "theme_mode"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    // --- Theme ---
+
+    fun loadThemeMode(context: Context): ThemeMode {
+        val value = prefs(context).getString(KEY_THEME_MODE, null)
+        return ThemeMode.entries.firstOrNull { it.name == value } ?: ThemeMode.SYSTEM
+    }
+
+    fun saveThemeMode(context: Context, mode: ThemeMode) {
+        prefs(context).edit()
+            .putString(KEY_THEME_MODE, mode.name)
+            .apply()
+    }
+
+    /** True when the app should draw dark, given the system's current uiMode. */
+    fun isDarkTheme(context: Context): Boolean {
+        val night = context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        return loadThemeMode(context).isDark(night == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+    }
 
     // --- Add Item Position ---
 
