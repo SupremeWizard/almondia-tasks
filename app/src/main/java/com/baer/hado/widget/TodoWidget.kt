@@ -535,7 +535,10 @@ class TodoWidget : GlanceAppWidget() {
         val checkboxBox = if (settings.compactMode) 32.dp else 36.dp
         val checkboxIcon = if (settings.compactMode) 20.dp else 22.dp
         val overdueModifier = if (item.isOverdue) {
-            GlanceModifier.background(color = Color(0x18D32F2F))
+            // Light: a faint red wash. Dark: stronger, so the row still stands out on a dark surface.
+            GlanceModifier.background(
+                color = if (AppPreferencesManager.isDarkTheme(context)) Color(0x47EF5350) else Color(0x18D32F2F)
+            )
         } else GlanceModifier
 
         val toggleAction = actionRunCallback<ToggleItemAction>(
@@ -574,7 +577,7 @@ class TodoWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (listIcon != null) {
-                    ListIcon(listIcon, LIST_ICON_DP.dp, GlanceTheme.colors.onSurfaceVariant, settings.fontSize.itemSp - 3f)
+                    ListIcon(listIcon, LIST_ICON_DP.dp, GlanceTheme.colors.primary, settings.fontSize.itemSp - 3f)
                     Spacer(GlanceModifier.width(2.dp))
                 }
                 Box(
