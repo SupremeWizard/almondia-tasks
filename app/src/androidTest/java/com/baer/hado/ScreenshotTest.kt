@@ -259,7 +259,11 @@ class ScreenshotTest {
         val h = (WIDGET_HEIGHT_DP * density).toInt()
         val options = widgetOptions()
 
-        val remoteViews: RemoteViews = runBlocking {
+        val size = DpSize(WIDGET_WIDTH_DP.dp, WIDGET_HEIGHT_DP.dp)
+        // Bound: Glance state + publish(), shown by a real AppWidgetHostView (list rows come from Glance's
+        // RemoteViewsService). Not bound: Glance compose() with the same state; its list stays empty because
+        // a collection adapter needs a host view with a bound id.
+        val detachedViews: RemoteViews? = runBlocking {
             if (appWidgetId != null) {
                 val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
                 updateAppWidgetState(context, glanceId) { prefs ->
@@ -269,7 +273,8 @@ class ScreenshotTest {
                     prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = false
                     prefs[TodoWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis()
                 }
-                TodoWidget().compose(context, glanceId, options, DpSize(WIDGET_WIDTH_DP.dp, WIDGET_HEIGHT_DP.dp))
+                TodoWidget().publish(context, glanceId)
+                null
             } else {
                 val state = mutablePreferencesOf(
                     TodoWidgetKeys.ALL_LISTS_KEY to listsJson,
@@ -278,14 +283,10 @@ class ScreenshotTest {
                     TodoWidgetKeys.SERVER_REMOVED_KEY to false,
                     TodoWidgetKeys.RENDER_STAMP_KEY to System.currentTimeMillis()
                 )
-                TodoWidget().compose(
-                    context,
-                    options = options,
-                    size = DpSize(WIDGET_WIDTH_DP.dp, WIDGET_HEIGHT_DP.dp),
-                    state = state
-                )
+                TodoWidget().compose(context, options = options, size = size, state = state)
             }
         }
+        if (appWidgetId != null) Thread.sleep(2000)
 
         // Attached to a real window (over the app's main screen) so list rows and rounded corners render
         // as on a launcher.
@@ -301,8 +302,13 @@ class ScreenshotTest {
                         setBackgroundColor(Color.rgb(0x5B, 0x6B, 0x7A))
                         isClickable = true
                     }
-                    val applied = remoteViews.apply(activity, container)
-                    container.addView(applied, FrameLayout.LayoutParams(w, h, Gravity.CENTER))
+                    val widgetView = if (detachedViews != null) {
+                        detachedViews.apply(activity, container)
+                    } else {
+                        val manager = AppWidgetManager.getInstance(context)
+                        widgetHost!!.createView(activity, appWidgetId!!, manager.getAppWidgetInfo(appWidgetId))
+                    }
+                    container.addView(widgetView, FrameLayout.LayoutParams(w, h, Gravity.CENTER))
                     activity.addContentView(
                         container,
                         ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -313,6 +319,7 @@ class ScreenshotTest {
             }
             failure?.let { throw it }
             settle()
+            Thread.sleep(2000)
             capture(name)
             instrumentation.runOnMainSync {
                 val root = activity.findViewById<ViewGroup>(android.R.id.content)
@@ -357,13 +364,27 @@ class ScreenshotTest {
 
     private fun bindWidget(): Int {
         bindAttempted = true
-        shell("cmd appwidget grantbind --package ${context.packageName} --user 0")
+        shell("appwidget grantbind --package ${context.packageName} --user 0")
         val host = widgetHost ?: AppWidgetHost(context, HOST_ID).also { widgetHost = it }
         instrumentation.runOnMainSync { host.startListening() }
         val appWidgetId = host.allocateAppWidgetId()
         val options = widgetOptions()
         val provider = ComponentName(context, TodoWidgetReceiver::class.java)
-        val bound = AppWidgetManager.getInstance(context).bindAppWidgetIdIfAllowed(appWidgetId, provider, options)
+        val manager = AppWidgetManager.getInstance(context)
+        var bound = manager.bindAppWidgetIdIfAllowed(appWidgetId, provider, options)
+        if (!bound) {
+            // "cmd appwidget grantbind" is not available on API 34; borrow the shell's BIND_APPWIDGET instead.
+            val automation = instrumentation.uiAutomation
+            try {
+                automation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
+                bound = manager.bindAppWidgetIdIfAllowed(appWidgetId, provider, options)
+            } catch (t: Throwable) {
+                Log.w(TAG, "bind with shell identity failed", t)
+            } finally {
+                automation.dropShellPermissionIdentity()
+            }
+        }
+        Log.i(TAG, "bindAppWidgetIdIfAllowed($appWidgetId) = $bound")
         if (!bound) {
             host.deleteAppWidgetId(appWidgetId)
             error("bindAppWidgetIdIfAllowed returned false for ${context.opPackageName}")

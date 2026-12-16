@@ -13,7 +13,7 @@ adb shell settings put system screen_off_timeout 1800000 || true
 
 adb install -r -g "$APP_APK"
 adb install -r -g -t "$TEST_APK"
-adb shell cmd appwidget grantbind --package "$APP_ID" --user 0 || true
+adb shell appwidget grantbind --package "$APP_ID" --user 0 || true
 adb shell rm -rf /sdcard/Download/almond5-shots || true
 adb logcat -c || true
 
