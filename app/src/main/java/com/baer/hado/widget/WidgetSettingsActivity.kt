@@ -9,42 +9,54 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Height
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Opacity
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.lifecycleScope
 import com.baer.hado.R
 import com.baer.hado.almondia.Agenda
@@ -54,6 +66,15 @@ import com.baer.hado.almondia.TaskType
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.SimpleState
+import com.baer.hado.ui.components.SettingsCheckboxRow
+import com.baer.hado.ui.components.SettingsChoiceRow
+import com.baer.hado.ui.components.SettingsDivider
+import com.baer.hado.ui.components.SettingsGroup
+import com.baer.hado.ui.components.SettingsRadioRow
+import com.baer.hado.ui.components.SettingsSegmentedRow
+import com.baer.hado.ui.components.SettingsSliderRow
+import com.baer.hado.ui.components.SettingsSwitchRow
+import com.baer.hado.ui.components.settingsListItemColors
 import com.baer.hado.ui.theme.HadoTheme
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -65,6 +86,7 @@ class WidgetSettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         // Default result = CANCELED (user backs out without saving)
         setResult(Activity.RESULT_CANCELED)
@@ -104,6 +126,38 @@ class WidgetSettingsActivity : ComponentActivity() {
     }
 }
 
+/** "Open items in" choices, this app first. */
+private val openItemsInOptions = listOf(
+    WidgetSettings.OpenItemsIn.APP,
+    WidgetSettings.OpenItemsIn.TASKS_AND_REMINDERS
+)
+
+@Composable
+private fun openItemsInLabel(option: WidgetSettings.OpenItemsIn): String = stringResource(
+    when (option) {
+        WidgetSettings.OpenItemsIn.APP -> R.string.settings_a5_open_in_this_app
+        WidgetSettings.OpenItemsIn.TASKS_AND_REMINDERS -> R.string.settings_a5_open_in_home_assistant
+    }
+)
+
+@Composable
+private fun taskTypeLabel(type: TaskType): String = stringResource(
+    when (type) {
+        TaskType.TASK -> R.string.type_task
+        TaskType.REMINDER -> R.string.type_reminder
+        TaskType.ALARM -> R.string.type_alarm
+    }
+)
+
+@Composable
+private fun taskPriorityLabel(priority: TaskPriority): String = stringResource(
+    when (priority) {
+        TaskPriority.HIGH -> R.string.priority_high
+        TaskPriority.MEDIUM -> R.string.priority_medium
+        TaskPriority.LOW -> R.string.priority_low
+    }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WidgetSettingsScreen(
@@ -139,6 +193,7 @@ private fun WidgetSettingsScreen(
     var customTitle by remember { mutableStateOf(existingSettings.customTitle) }
     var hideSingleListName by remember { mutableStateOf(existingSettings.hideSingleListName) }
     var showWidgetMic by remember { mutableStateOf(existingSettings.showWidgetMic) }
+    var showDescription by remember { mutableStateOf(existingSettings.showDescription) }
     var layout by remember { mutableStateOf(existingSettings.layout) }
     var assignedFilter by remember { mutableStateOf(existingSettings.assignedFilter) }
     var typeFilter by remember { mutableStateOf(existingSettings.typeFilter) }
@@ -155,7 +210,8 @@ private fun WidgetSettingsScreen(
         )
     }
 
-    fun currentSettings() = WidgetSettings(
+    // copy() keeps any setting this screen does not show.
+    fun currentSettings() = existingSettings.copy(
         selectedListIds = selectedListIds,
         showCompleted = showCompleted,
         refreshIntervalMinutes = refreshMinutes,
@@ -172,6 +228,7 @@ private fun WidgetSettingsScreen(
         accountId = accountId,
         hideSingleListName = hideSingleListName,
         showWidgetMic = showWidgetMic,
+        showDescription = showDescription,
         layout = layout,
         assignedFilter = assignedFilter,
         typeFilter = typeFilter,
@@ -184,7 +241,7 @@ private fun WidgetSettingsScreen(
     // Back gesture/button saves settings instead of discarding
     BackHandler { onSave(currentSettings()) }
 
-    // Available lists — fetched from HA (entityId, friendlyName, haIcon)
+    // Available lists, fetched from HA (entityId, friendlyName, haIcon)
     var availableLists by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var persons by remember { mutableStateOf<List<Person>>(emptyList()) }
@@ -213,9 +270,15 @@ private fun WidgetSettingsScreen(
         isLoading = false
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(
+            LargeTopAppBar(
                 title = { Text(stringResource(R.string.title_widget_settings)) },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
@@ -226,50 +289,45 @@ private fun WidgetSettingsScreen(
                     IconButton(onClick = { onSave(currentSettings()) }) {
                         Icon(Icons.Default.Check, contentDescription = stringResource(R.string.cd_save))
                     }
-                }
+                },
+                colors = TopAppBarDefaults.largeTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             // --- Server ---
             if (servers.size > 1) {
-                SettingsSection(title = stringResource(R.string.section_server)) {
+                SettingsGroup(title = stringResource(R.string.section_server)) {
                     servers.forEach { (id, name) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    if (id != accountId) {
-                                        // List ids belong to one server, so the selection starts empty.
-                                        selectedListIds = emptySet()
-                                        listOrder = emptyList()
-                                        accountId = id
-                                    }
+                        SettingsRadioRow(
+                            title = name,
+                            selected = id == accountId,
+                            onClick = {
+                                if (id != accountId) {
+                                    // List ids belong to one server, so the selection starts empty.
+                                    selectedListIds = emptySet()
+                                    listOrder = emptyList()
+                                    accountId = id
                                 }
-                                .padding(horizontal = 8.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = id == accountId,
-                                onClick = null
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = name, style = MaterialTheme.typography.bodyLarge)
-                        }
+                            }
+                        )
                     }
                 }
             }
 
             // --- Lists selection ---
-            SettingsSection(title = stringResource(R.string.section_lists_to_show)) {
+            SettingsGroup(title = stringResource(R.string.section_lists_to_show)) {
                 if (isLoading) {
                     Box(
                         modifier = Modifier
@@ -284,33 +342,22 @@ private fun WidgetSettingsScreen(
                         text = stringResource(R.string.settings_no_lists),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(8.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 } else {
-                    // "All lists" toggle
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { selectedListIds = emptySet() }
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = selectedListIds.isEmpty(),
-                            onClick = { selectedListIds = emptySet() }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.settings_all_lists),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (selectedListIds.isEmpty()) FontWeight.Medium else FontWeight.Normal
-                        )
-                    }
+                    // "All lists" choice
+                    SettingsRadioRow(
+                        title = stringResource(R.string.settings_all_lists),
+                        selected = selectedListIds.isEmpty(),
+                        onClick = { selectedListIds = emptySet() }
+                    )
 
-                    // Individual list checkboxes with drag-to-reorder
+                    SettingsDivider(inset = false)
+
+                    // Individual list checkboxes with drag-to-reorder (long-press the handle)
                     val haptic = LocalHapticFeedback.current
-                    val itemHeightPx = with(LocalDensity.current) { 56.dp.toPx() }
+                    val fallbackRowHeightPx = with(LocalDensity.current) { 56.dp.toPx() }
+                    var itemHeightPx by remember { mutableFloatStateOf(fallbackRowHeightPx) }
                     var draggedIndex by remember { mutableIntStateOf(-1) }
                     var dragTargetIndex by remember { mutableIntStateOf(-1) }
                     var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -329,9 +376,15 @@ private fun WidgetSettingsScreen(
                             }
                             else -> 0f
                         }
-                        Row(
+                        ListItem(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    if (coordinates.size.height > 0) {
+                                        itemHeightPx = coordinates.size.height.toFloat()
+                                    }
+                                }
+                                .zIndex(if (isDragging) 1f else 0f)
                                 .graphicsLayer {
                                     translationY = visualShift
                                     if (isDragging) {
@@ -340,7 +393,6 @@ private fun WidgetSettingsScreen(
                                         scaleY = 1.02f
                                     }
                                 }
-                                .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     if (draggedIndex < 0) {
                                         selectedListIds = if (selectedListIds.contains(entityId)) {
@@ -349,225 +401,331 @@ private fun WidgetSettingsScreen(
                                             selectedListIds + entityId
                                         }
                                     }
-                                }
-                                .padding(start = 0.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Drag handle
-                            Icon(
-                                Icons.Default.DragIndicator,
-                                contentDescription = stringResource(R.string.cd_drag_reorder),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .padding(12.dp)
-                                    .pointerInput(entityId) {
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = {
-                                                draggedIndex = index
-                                                dragTargetIndex = index
-                                                dragOffsetY = 0f
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                if (draggedIndex == index) {
-                                                    dragOffsetY += dragAmount.y
-                                                    val rawTarget = (index + dragOffsetY / itemHeightPx + 0.5f).toInt()
-                                                    dragTargetIndex = rawTarget.coerceIn(0, orderedAvailableLists.lastIndex)
-                                                }
-                                            },
-                                            onDragEnd = {
-                                                val from = draggedIndex
-                                                val to = dragTargetIndex
-                                                if (from >= 0 && to != from) {
-                                                    val mutable = orderedAvailableLists.toMutableList()
-                                                    val item = mutable.removeAt(from)
-                                                    mutable.add(to, item)
-                                                    orderedAvailableLists = mutable
-                                                    listOrder = mutable.map { it.first }
-                                                }
-                                                draggedIndex = -1
-                                                dragTargetIndex = -1
-                                                dragOffsetY = 0f
-                                            },
-                                            onDragCancel = {
-                                                draggedIndex = -1
-                                                dragTargetIndex = -1
-                                                dragOffsetY = 0f
-                                            }
-                                        )
-                                    }
-                            )
-                            Checkbox(
-                                checked = selectedListIds.isEmpty() || selectedListIds.contains(entityId),
-                                onCheckedChange = { checked ->
-                                    selectedListIds = if (checked) {
-                                        selectedListIds + entityId
-                                    } else {
-                                        (selectedListIds.ifEmpty { availableLists.map { it.first }.toSet() }) - entityId
-                                    }
                                 },
-                                enabled = selectedListIds.isNotEmpty()
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = name, style = MaterialTheme.typography.bodyLarge)
-                        }
+                            headlineContent = { Text(name) },
+                            leadingContent = {
+                                // Drag handle
+                                Icon(
+                                    Icons.Default.DragIndicator,
+                                    contentDescription = stringResource(R.string.cd_drag_reorder),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .pointerInput(entityId) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    draggedIndex = index
+                                                    dragTargetIndex = index
+                                                    dragOffsetY = 0f
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    if (draggedIndex == index) {
+                                                        dragOffsetY += dragAmount.y
+                                                        val rawTarget = (index + dragOffsetY / itemHeightPx + 0.5f).toInt()
+                                                        dragTargetIndex = rawTarget.coerceIn(0, orderedAvailableLists.lastIndex)
+                                                    }
+                                                },
+                                                onDragEnd = {
+                                                    val from = draggedIndex
+                                                    val to = dragTargetIndex
+                                                    if (from >= 0 && to != from) {
+                                                        val mutable = orderedAvailableLists.toMutableList()
+                                                        val item = mutable.removeAt(from)
+                                                        mutable.add(to, item)
+                                                        orderedAvailableLists = mutable
+                                                        listOrder = mutable.map { it.first }
+                                                    }
+                                                    draggedIndex = -1
+                                                    dragTargetIndex = -1
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggedIndex = -1
+                                                    dragTargetIndex = -1
+                                                    dragOffsetY = 0f
+                                                }
+                                            )
+                                        }
+                                        .padding(8.dp)
+                                )
+                            },
+                            trailingContent = {
+                                Checkbox(
+                                    checked = selectedListIds.isEmpty() || selectedListIds.contains(entityId),
+                                    onCheckedChange = { checked ->
+                                        selectedListIds = if (checked) {
+                                            selectedListIds + entityId
+                                        } else {
+                                            (selectedListIds.ifEmpty { availableLists.map { it.first }.toSet() }) - entityId
+                                        }
+                                    },
+                                    enabled = selectedListIds.isNotEmpty()
+                                )
+                            },
+                            colors = if (isDragging) {
+                                ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+                            } else {
+                                settingsListItemColors()
+                            }
+                        )
                     }
                 }
             }
 
-            // --- Almondia: layout and open target ---
-            SettingsSection(title = stringResource(R.string.section_widget_layout)) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    WidgetSettings.Layout.entries.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = layout == option,
-                            onClick = { layout = option },
-                            shape = SegmentedButtonDefaults.itemShape(index, WidgetSettings.Layout.entries.size)
-                        ) { Text(stringResource(option.labelResId)) }
-                    }
-                }
-            }
-
-            SettingsSection(title = stringResource(R.string.section_open_items_in)) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    WidgetSettings.OpenItemsIn.entries.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = openItemsIn == option,
-                            onClick = { openItemsIn = option },
-                            shape = SegmentedButtonDefaults.itemShape(index, WidgetSettings.OpenItemsIn.entries.size)
-                        ) { Text(stringResource(option.labelResId)) }
-                    }
-                }
-            }
-
-            // --- Almondia: filters ---
-            SettingsSection(title = stringResource(R.string.section_filters)) {
-                Text(
-                    text = stringResource(R.string.filter_assigned),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            // --- Layout and size ---
+            SettingsGroup(title = stringResource(R.string.section_widget_layout)) {
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.settings_a5_layout),
+                    icon = Icons.Outlined.ViewAgenda,
+                    options = WidgetSettings.Layout.entries.toList(),
+                    selected = layout,
+                    optionLabel = { stringResource(it.labelResId) },
+                    onSelected = { layout = it }
                 )
+
+                SettingsDivider()
+
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.section_font_size),
+                    icon = Icons.Outlined.FormatSize,
+                    options = WidgetSettings.FontSize.entries.toList(),
+                    selected = fontSize,
+                    optionLabel = { stringResource(it.labelResId) },
+                    onSelected = { fontSize = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.section_item_height),
+                    icon = Icons.Outlined.Height,
+                    options = WidgetSettings.ItemHeight.entries.toList(),
+                    selected = itemHeight,
+                    optionLabel = { stringResource(it.labelResId) },
+                    onSelected = { itemHeight = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSliderRow(
+                    title = stringResource(R.string.section_bg_opacity),
+                    icon = Icons.Outlined.Opacity,
+                    value = backgroundOpacity,
+                    onValueChange = { backgroundOpacity = it },
+                    valueRange = 0.0f..1.0f,
+                    steps = 9,
+                    valueText = "${(backgroundOpacity * 100).toInt()}%"
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_compact_mode),
+                    summary = stringResource(R.string.settings_compact_desc),
+                    icon = Icons.Outlined.Compress,
+                    checked = compactMode,
+                    onCheckedChange = { compactMode = it }
+                )
+            }
+
+            // --- Content ---
+            SettingsGroup(title = stringResource(R.string.settings_a5_group_content)) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_show_title),
+                    summary = stringResource(R.string.settings_show_title_desc),
+                    icon = Icons.Outlined.Title,
+                    checked = showTitle,
+                    onCheckedChange = { showTitle = it }
+                )
+
+                OutlinedTextField(
+                    value = customTitle,
+                    onValueChange = { customTitle = it },
+                    label = { Text(stringResource(R.string.settings_widget_title)) },
+                    placeholder = { Text(stringResource(R.string.widget_default_title)) },
+                    singleLine = true,
+                    enabled = showTitle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 56.dp, end = 16.dp, bottom = 12.dp)
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.section_list_icons),
+                    summary = stringResource(R.string.settings_a5_show_list_icons_desc),
+                    icon = Icons.Outlined.Category,
+                    checked = showListIcons,
+                    onCheckedChange = { showListIcons = it }
+                )
+
+                SettingsDivider()
+
+                // Only takes effect when exactly one list is shown.
+                val shownListCount = if (selectedListIds.isEmpty()) {
+                    availableLists.size
+                } else {
+                    availableLists.count { it.first in selectedListIds }
+                }
+                val hideNameEnabled = shownListCount == 1
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_hide_single_list_name),
+                    summary = stringResource(
+                        if (hideNameEnabled) R.string.settings_hide_single_list_name_desc
+                        else R.string.settings_hide_single_list_name_disabled
+                    ),
+                    icon = Icons.Outlined.VisibilityOff,
+                    checked = hideSingleListName,
+                    onCheckedChange = { hideSingleListName = it },
+                    enabled = hideNameEnabled
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_show_completed),
+                    icon = Icons.Outlined.DoneAll,
+                    checked = showCompleted,
+                    onCheckedChange = { showCompleted = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_a5_show_description),
+                    summary = stringResource(R.string.settings_a5_show_description_desc),
+                    icon = Icons.Outlined.Description,
+                    checked = showDescription,
+                    onCheckedChange = { showDescription = it }
+                )
+            }
+
+            // --- Filters ---
+            SettingsGroup(title = stringResource(R.string.section_filters)) {
                 val assignedOptions = listOf(
                     "ANYONE" to stringResource(R.string.filter_anyone),
                     "ME" to stringResource(R.string.filter_me)
                 ) + persons.map { it.entityId to it.name }
-                assignedOptions.forEach { (value, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { assignedFilter = value }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = assignedFilter == value, onClick = { assignedFilter = value })
-                        Spacer(Modifier.width(8.dp))
-                        Text(text = label, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
+                SettingsChoiceRow(
+                    title = stringResource(R.string.filter_assigned),
+                    icon = Icons.Outlined.People,
+                    options = assignedOptions,
+                    // A saved person may not be loaded yet; show its id until it is.
+                    selected = assignedOptions.firstOrNull { it.first == assignedFilter }
+                        ?: (assignedFilter to assignedFilter.removePrefix("person.")),
+                    optionLabel = { it.second },
+                    onSelected = { assignedFilter = it.first }
+                )
 
-                HorizontalDivider()
+                SettingsDivider()
 
                 Text(
                     text = stringResource(R.string.filter_types),
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
                 )
                 TaskType.entries.forEach { type ->
-                    val label = stringResource(
-                        when (type) {
-                            TaskType.TASK -> R.string.type_task
-                            TaskType.REMINDER -> R.string.type_reminder
-                            TaskType.ALARM -> R.string.type_alarm
+                    SettingsCheckboxRow(
+                        title = taskTypeLabel(type),
+                        icon = when (type) {
+                            TaskType.TASK -> Icons.Outlined.TaskAlt
+                            TaskType.REMINDER -> Icons.Outlined.Notifications
+                            TaskType.ALARM -> Icons.Outlined.Alarm
+                        },
+                        checked = type in typeFilter,
+                        onCheckedChange = { checked ->
+                            typeFilter = if (checked) typeFilter + type else typeFilter - type
                         }
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { typeFilter = if (type in typeFilter) typeFilter - type else typeFilter + type }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = type in typeFilter,
-                            onCheckedChange = { typeFilter = if (it) typeFilter + type else typeFilter - type }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(text = label, style = MaterialTheme.typography.bodyLarge)
-                    }
                 }
             }
 
             // Fallback identity when HA could not match the sign-in to a person.
             if (!meResolved && persons.isNotEmpty()) {
-                SettingsSection(title = stringResource(R.string.section_who_am_i)) {
+                SettingsGroup(title = stringResource(R.string.section_who_am_i)) {
                     Text(
                         text = stringResource(R.string.who_am_i_desc),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                     persons.forEach { person ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { mePersonId = person.entityId }
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = mePersonId == person.entityId, onClick = { mePersonId = person.entityId })
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = person.name, style = MaterialTheme.typography.bodyLarge)
-                        }
+                        SettingsRadioRow(
+                            title = person.name,
+                            selected = mePersonId == person.entityId,
+                            onClick = { mePersonId = person.entityId }
+                        )
                     }
                 }
             }
 
-            // --- Almondia: quick add defaults ---
-            SettingsSection(title = stringResource(R.string.section_quick_add_defaults)) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    TaskPriority.entries.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = quickAddPriority == option,
-                            onClick = { quickAddPriority = option },
-                            shape = SegmentedButtonDefaults.itemShape(index, TaskPriority.entries.size)
-                        ) {
-                            Text(
-                                stringResource(
-                                    when (option) {
-                                        TaskPriority.HIGH -> R.string.priority_high
-                                        TaskPriority.MEDIUM -> R.string.priority_medium
-                                        TaskPriority.LOW -> R.string.priority_low
-                                    }
-                                )
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    TaskType.entries.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = quickAddType == option,
-                            onClick = { quickAddType = option },
-                            shape = SegmentedButtonDefaults.itemShape(index, TaskType.entries.size)
-                        ) {
-                            Text(
-                                stringResource(
-                                    when (option) {
-                                        TaskType.TASK -> R.string.type_task
-                                        TaskType.REMINDER -> R.string.type_reminder
-                                        TaskType.ALARM -> R.string.type_alarm
-                                    }
-                                )
-                            )
-                        }
-                    }
-                }
+            // --- Interaction ---
+            SettingsGroup(title = stringResource(R.string.section_interaction)) {
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.section_open_items_in),
+                    icon = Icons.Outlined.TouchApp,
+                    options = openItemsInOptions,
+                    selected = openItemsIn,
+                    optionLabel = { openItemsInLabel(it) },
+                    onSelected = { openItemsIn = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_checkbox_only),
+                    summary = stringResource(R.string.settings_checkbox_only_desc),
+                    icon = Icons.Outlined.CheckBox,
+                    checked = checkboxOnly,
+                    onCheckedChange = { checkboxOnly = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_auto_focus_on_open),
+                    summary = stringResource(R.string.settings_auto_focus_on_open_desc),
+                    icon = Icons.Outlined.Keyboard,
+                    checked = autoFocusOnOpen,
+                    onCheckedChange = { autoFocusOnOpen = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_widget_mic),
+                    summary = stringResource(R.string.settings_widget_mic_desc),
+                    icon = Icons.Outlined.Mic,
+                    checked = showWidgetMic,
+                    onCheckedChange = { showWidgetMic = it }
+                )
+            }
+
+            // --- Quick add defaults ---
+            SettingsGroup(title = stringResource(R.string.section_quick_add_defaults)) {
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.settings_a5_priority),
+                    icon = Icons.Outlined.Flag,
+                    options = TaskPriority.entries.toList(),
+                    selected = quickAddPriority,
+                    optionLabel = { taskPriorityLabel(it) },
+                    onSelected = { quickAddPriority = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.settings_a5_type),
+                    icon = Icons.Outlined.Category,
+                    options = TaskType.entries.toList(),
+                    selected = quickAddType,
+                    optionLabel = { taskTypeLabel(it) },
+                    onSelected = { quickAddType = it }
+                )
             }
 
             // --- List icons ---
@@ -579,305 +737,17 @@ private fun WidgetSettingsScreen(
                 )
             }
 
-            // --- Show completed ---
-            SettingsSection(title = stringResource(R.string.section_completed_items)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showCompleted = !showCompleted }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            // --- Refresh interval ---
+            SettingsGroup(title = stringResource(R.string.settings_a5_group_sync)) {
+                SettingsSliderRow(
+                    title = stringResource(R.string.section_refresh_interval),
+                    icon = Icons.Outlined.Sync,
+                    value = refreshMinutes.toFloat(),
+                    onValueChange = { refreshMinutes = it.toInt() },
+                    valueRange = 1f..60f,
+                    steps = 58,
+                    valueText = pluralStringResource(R.plurals.refresh_minutes_value, refreshMinutes, refreshMinutes)
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_show_completed),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = showCompleted,
-                        onCheckedChange = { showCompleted = it }
-                    )
-                }
-            }
-
-            // --- Checkbox only toggle ---
-            SettingsSection(title = stringResource(R.string.section_interaction)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { checkboxOnly = !checkboxOnly }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_checkbox_only),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_checkbox_only_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = checkboxOnly,
-                        onCheckedChange = { checkboxOnly = it }
-                    )
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { autoFocusOnOpen = !autoFocusOnOpen }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_auto_focus_on_open),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_auto_focus_on_open_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = autoFocusOnOpen,
-                        onCheckedChange = { autoFocusOnOpen = it }
-                    )
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showWidgetMic = !showWidgetMic }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_widget_mic),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_widget_mic_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = showWidgetMic,
-                        onCheckedChange = { showWidgetMic = it }
-                    )
-                }
-            }
-
-            // --- Show title ---
-            SettingsSection(title = stringResource(R.string.section_appearance)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showTitle = !showTitle }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_show_title),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_show_title_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = showTitle,
-                        onCheckedChange = { showTitle = it }
-                    )
-                }
-
-                OutlinedTextField(
-                    value = customTitle,
-                    onValueChange = { customTitle = it },
-                    label = { Text(stringResource(R.string.settings_widget_title)) },
-                    placeholder = { Text(stringResource(R.string.widget_default_title)) },
-                    singleLine = true,
-                    enabled = showTitle,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
-                )
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showListIcons = !showListIcons }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.section_list_icons),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = showListIcons,
-                        onCheckedChange = { showListIcons = it }
-                    )
-                }
-
-                HorizontalDivider()
-
-                // Only takes effect when exactly one list is shown.
-                val shownListCount = if (selectedListIds.isEmpty()) {
-                    availableLists.size
-                } else {
-                    availableLists.count { it.first in selectedListIds }
-                }
-                val hideNameEnabled = shownListCount == 1
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = hideNameEnabled) { hideSingleListName = !hideSingleListName }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_hide_single_list_name),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (hideNameEnabled) Color.Unspecified
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                        )
-                        Text(
-                            text = stringResource(
-                                if (hideNameEnabled) R.string.settings_hide_single_list_name_desc
-                                else R.string.settings_hide_single_list_name_disabled
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = hideSingleListName,
-                        onCheckedChange = { hideSingleListName = it },
-                        enabled = hideNameEnabled
-                    )
-                }
-            }
-
-            // --- Font size ---
-            SettingsSection(title = stringResource(R.string.section_font_size)) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    WidgetSettings.FontSize.entries.forEachIndexed { index, size ->
-                        SegmentedButton(
-                            selected = fontSize == size,
-                            onClick = { fontSize = size },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = WidgetSettings.FontSize.entries.size
-                            )
-                        ) {
-                            Text(stringResource(size.labelResId))
-                        }
-                    }
-                }
-            }
-
-            // --- Item height ---
-            SettingsSection(title = stringResource(R.string.section_item_height)) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    WidgetSettings.ItemHeight.entries.forEachIndexed { index, height ->
-                        SegmentedButton(
-                            selected = itemHeight == height,
-                            onClick = { itemHeight = height },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = WidgetSettings.ItemHeight.entries.size
-                            )
-                        ) {
-                            Text(stringResource(height.labelResId))
-                        }
-                    }
-                }
-            }
-
-            // --- Background opacity ---
-            SettingsSection(title = stringResource(R.string.section_bg_opacity)) {
-                Column(modifier = Modifier.padding(horizontal = 8.dp)) {
-                    Slider(
-                        value = backgroundOpacity,
-                        onValueChange = { backgroundOpacity = it },
-                        valueRange = 0.0f..1.0f,
-                        steps = 9
-                    )
-                    Text(
-                        text = "${(backgroundOpacity * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // --- Compact mode ---
-            SettingsSection(title = stringResource(R.string.section_layout)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { compactMode = !compactMode }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_compact_mode),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_compact_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = compactMode,
-                        onCheckedChange = { compactMode = it }
-                    )
-                }
-            }
-
-            // --- Refresh interval (global) ---
-            SettingsSection(title = stringResource(R.string.section_refresh_interval)) {
-                Column(modifier = Modifier.padding(horizontal = 8.dp)) {
-                    Text(
-                        text = pluralStringResource(R.plurals.refresh_minutes_value, refreshMinutes, refreshMinutes),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Slider(
-                        value = refreshMinutes.toFloat(),
-                        onValueChange = { refreshMinutes = it.toInt() },
-                        valueRange = 1f..60f,
-                        steps = 58
-                    )
                     if (refreshMinutes < 5) {
                         Text(
                             text = stringResource(R.string.refresh_frequent_warning),
@@ -895,74 +765,7 @@ private fun WidgetSettingsScreen(
                 }
             }
 
-            SettingsSection(title = "\uD83D\uDC9C ${stringResource(R.string.section_support)}") {
-                Text(
-                    text = stringResource(R.string.support_optional_donation),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
-                )
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            context.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://www.buymeacoffee.com/itbaer")
-                                )
-                            )
-                        }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.label_buy_me_a_coffee),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_open_link),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            context.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://www.paypal.com/donate/?hosted_button_id=5XXRC7THMTRRS")
-                                )
-                            )
-                        }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.label_donate_paypal),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_open_link),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -1018,7 +821,7 @@ private fun ListIconsSection(
         availableLists.filter { it.first in selectedListIds }
     }
 
-    SettingsSection(title = stringResource(R.string.section_list_icons)) {
+    SettingsGroup(title = stringResource(R.string.section_list_icons)) {
         if (syncAvailability == ListIconHaSyncManager.SyncAvailability.REQUIRES_ADMIN) {
             Text(
                 text = stringResource(R.string.list_icon_sync_requires_admin),
@@ -1026,47 +829,41 @@ private fun ListIconsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
+            SettingsDivider(inset = false)
         }
 
-        listsToShow.forEach { (entityId, name, haIcon) ->
+        listsToShow.forEachIndexed { index, (entityId, name, haIcon) ->
+            if (index > 0) SettingsDivider()
             val resolved = remember(entityId, iconVersion, accountId) {
                 ListIconManager.resolveIcon(context, iconKey(entityId), haIcon)
             }
 
-            Row(
+            ListItem(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
                     .clickable {
                         iconDialogEntityId = entityId
                         iconDialogListName = name
                         iconDialogHaIcon = haIcon
                         iconDialogResolvedIcon = resolved
+                    },
+                headlineContent = { Text(name) },
+                supportingContent = { Text(stringResource(R.string.label_tap_to_change)) },
+                leadingContent = {
+                    // Current icon preview
+                    if (resolved != null) {
+                        ListIconPreview(
+                            resolvedIcon = resolved,
+                            size = 32.dp,
+                            emojiColor = MaterialTheme.colorScheme.onSurface,
+                            backgroundColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    } else {
+                        NoIconPlaceholder()
                     }
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Current icon preview
-                resolved?.let {
-                    ListIconPreview(
-                        resolvedIcon = it,
-                        size = 32.dp,
-                        emojiColor = MaterialTheme.colorScheme.onSurface,
-                        backgroundColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                } ?: NoIconPlaceholder()
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = stringResource(R.string.label_tap_to_change),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                },
+                colors = settingsListItemColors()
+            )
         }
     }
 
@@ -1140,38 +937,9 @@ private fun NoIconPlaceholder() {
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
-                text = "—",
+                text = "-",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 16.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsSection(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize()
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            tonalElevation = 1.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(8.dp),
-                content = content
             )
         }
     }

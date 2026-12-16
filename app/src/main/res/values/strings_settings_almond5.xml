@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Almond5 Todo: strings for the restyled app and widget settings screens. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+
+    <!-- Theme -->
+    <string name="settings_a5_theme">Theme</string>
+    <string name="settings_a5_theme_dark">Dark</string>
+    <string name="settings_a5_theme_light">Light</string>
+    <string name="settings_a5_theme_system">Follow system setting</string>
+
+    <!-- App settings groups -->
+    <string name="settings_a5_group_general">General</string>
+    <string name="settings_a5_group_lists">Lists</string>
+
+    <!-- About -->
+    <string name="settings_a5_version">Version %1$s</string>
+    <string name="settings_a5_attribution">Based on HAdo by IT-BAER, Apache License 2.0</string>
+    <string name="settings_a5_open_source">Open source licenses</string>
+
+    <!-- Widget settings groups and rows -->
+    <string name="settings_a5_group_content">Content</string>
+    <string name="settings_a5_group_sync">Sync</string>
+    <string name="settings_a5_show_description">Show description</string>
+    <string name="settings_a5_show_description_desc">Show notes under each item</string>
+    <string name="settings_a5_show_list_icons_desc">Show each list\'s icon in the widget</string>
+    <string name="settings_a5_layout">Layout</string>
+    <string name="settings_a5_priority">Priority</string>
+    <string name="settings_a5_type">Type</string>
+    <string name="settings_a5_open_in_this_app">This app</string>
+    <string name="settings_a5_open_in_home_assistant">Home Assistant</string>
+</resources>

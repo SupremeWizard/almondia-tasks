@@ -2,15 +2,14 @@ package com.baer.hado.ui.settings
 
 import android.Manifest
 import android.app.LocaleManager
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -20,53 +19,61 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.zIndex
-import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import com.baer.hado.BuildConfig
 import com.baer.hado.R
 import com.baer.hado.data.local.AddItemPosition
 import com.baer.hado.data.local.AppPreferencesManager
 import com.baer.hado.data.local.LocalTodoStore
+import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.SimpleState
 import com.baer.hado.notifications.OverdueNotificationSettings
 import com.baer.hado.notifications.OverdueNotificationSettingsManager
 import com.baer.hado.notifications.OverdueNotificationScheduler
-import com.baer.hado.ui.theme.AppSpacing
+import com.baer.hado.ui.components.SettingsChoiceRow
+import com.baer.hado.ui.components.SettingsDivider
+import com.baer.hado.ui.components.SettingsGroup
+import com.baer.hado.ui.components.SettingsLinkRow
+import com.baer.hado.ui.components.SettingsSwitchRow
+import com.baer.hado.ui.components.settingsListItemColors
+import com.baer.hado.ui.theme.LocalThemeMode
 import com.baer.hado.widget.ListIconHaSyncManager
 import com.baer.hado.widget.ListIconManager
 import com.baer.hado.widget.ListIconPickerDialog
 import com.baer.hado.widget.ListIconPreview
+import com.baer.hado.widget.TodoWidgetRefresher
 import com.baer.hado.widget.TodoWidgetWorker
 import com.baer.hado.widget.WidgetHttpClient
 import com.google.gson.Gson
@@ -75,6 +82,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.abs
 
 private data class AppLanguageOption(
     val tag: String?,
@@ -110,6 +118,18 @@ private val appLanguageOptions = listOf(
     AppLanguageOption(tag = "zh-CN", locale = Locale.SIMPLIFIED_CHINESE)
 )
 
+/** Theme choices in the order the Theme dialog lists them. */
+private val themeModeOptions = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
+
+@Composable
+private fun themeModeLabel(mode: ThemeMode): String = stringResource(
+    when (mode) {
+        ThemeMode.DARK -> R.string.settings_a5_theme_dark
+        ThemeMode.LIGHT -> R.string.settings_a5_theme_light
+        ThemeMode.SYSTEM -> R.string.settings_a5_theme_system
+    }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppSettingsScreen(
@@ -126,14 +146,22 @@ fun AppSettingsScreen(
     var servers by remember { mutableStateOf(tokenManager.accounts.map { it.id to it.displayName }) }
     var editServerId by remember { mutableStateOf<String?>(null) }
     var selectedLanguageTag by remember { mutableStateOf(currentAppLanguageTag(context)) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
     var notificationSettings by remember {
         mutableStateOf(OverdueNotificationSettingsManager.load(context, activeAccountId))
     }
     var notificationPermissionDenied by remember { mutableStateOf(false) }
-    var showTimingDialog by remember { mutableStateOf(false) }
-    var showCadenceDialog by remember { mutableStateOf(false) }
     var showNotificationListsDialog by remember { mutableStateOf(false) }
+
+    // Theme: saved here, applied to the running app through LocalThemeModeSetter, and redrawn on widgets.
+    val providedThemeMode = LocalThemeMode.current
+    val setAppThemeMode = LocalThemeModeSetter.current
+    var themeMode by remember {
+        mutableStateOf(providedThemeMode ?: AppPreferencesManager.loadThemeMode(context))
+    }
+
+    var addPosition by remember { mutableStateOf(AppPreferencesManager.loadAddItemPosition(context)) }
+    var checkboxOnly by remember { mutableStateOf(AppPreferencesManager.loadCheckboxOnly(context)) }
+    var hideCompleted by remember { mutableStateOf(AppPreferencesManager.loadHideCompleted(context)) }
 
     var availableLists by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -171,24 +199,26 @@ fun AppSettingsScreen(
         OverdueNotificationScheduler.reschedule(context)
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.title_settings),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                ),
+            LargeTopAppBar(
+                title = { Text(text = stringResource(R.string.title_settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
-                }
+                },
+                colors = TopAppBarDefaults.largeTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
@@ -197,16 +227,15 @@ fun AppSettingsScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(horizontal = AppSpacing.screenHorizontal),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.sectionGap)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Spacer(Modifier.height(4.dp))
-
             if (tokenManager.isDemoMode) {
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer
                     ),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth(),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
@@ -219,108 +248,96 @@ fun AppSettingsScreen(
                 }
             }
 
-            if (isLoading) {
-                SettingsSection(title = stringResource(R.string.section_list_icons)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                    }
-                }
-            } else if (availableLists.isNotEmpty()) {
-                AppListIconsSection(availableLists = availableLists, accountId = activeAccountId)
-            }
-
-            SettingsSection(title = stringResource(R.string.section_behavior)) {
-                val addPosition = remember { mutableStateOf(AppPreferencesManager.loadAddItemPosition(context)) }
-                SettingsItem(
-                    headline = stringResource(R.string.settings_add_item_position),
-                    supporting = stringResource(R.string.settings_add_item_position_desc),
-                    trailingText = when (addPosition.value) {
-                        AddItemPosition.TOP -> stringResource(R.string.add_position_top)
-                        AddItemPosition.BOTTOM -> stringResource(R.string.add_position_bottom)
-                    },
-                    onClick = {
-                        val newPosition = when (addPosition.value) {
-                            AddItemPosition.TOP -> AddItemPosition.BOTTOM
-                            AddItemPosition.BOTTOM -> AddItemPosition.TOP
-                        }
-                        addPosition.value = newPosition
-                        AppPreferencesManager.saveAddItemPosition(context, newPosition)
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.Default.SwapVert,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            // --- Appearance ---
+            SettingsGroup(title = stringResource(R.string.section_appearance)) {
+                SettingsChoiceRow(
+                    title = stringResource(R.string.settings_a5_theme),
+                    icon = Icons.Outlined.DarkMode,
+                    options = themeModeOptions,
+                    selected = themeMode,
+                    optionLabel = { themeModeLabel(it) },
+                    onSelected = { mode ->
+                        themeMode = mode
+                        AppPreferencesManager.saveThemeMode(context, mode)
+                        setAppThemeMode(mode)
+                        TodoWidgetRefresher.requestRefreshAll(context)
                     }
                 )
 
-                var checkboxOnly by remember { mutableStateOf(AppPreferencesManager.loadCheckboxOnly(context)) }
-                SettingsToggleItem(
-                    headline = stringResource(R.string.settings_app_checkbox_only),
-                    supporting = stringResource(R.string.settings_app_checkbox_only_desc),
+                SettingsDivider()
+
+                SettingsChoiceRow(
+                    title = stringResource(R.string.label_app_language),
+                    icon = Icons.Outlined.Language,
+                    options = appLanguageOptions,
+                    // A tag set outside the app may match no option; then no radio button is selected.
+                    selected = appLanguageOptions.firstOrNull { it.tag == selectedLanguageTag }
+                        ?: AppLanguageOption(tag = selectedLanguageTag, locale = null),
+                    optionLabel = { it.label(context) },
+                    summary = languageLabel(context, selectedLanguageTag),
+                    onSelected = { option ->
+                        selectedLanguageTag = option.tag
+                        applyAppLanguage(context, option.tag)
+                    }
+                )
+            }
+
+            // --- General ---
+            SettingsGroup(title = stringResource(R.string.settings_a5_group_general)) {
+                SettingsChoiceRow(
+                    title = stringResource(R.string.settings_add_item_position),
+                    icon = Icons.Outlined.SwapVert,
+                    options = AddItemPosition.entries.toList(),
+                    selected = addPosition,
+                    optionLabel = { position ->
+                        when (position) {
+                            AddItemPosition.TOP -> stringResource(R.string.add_position_top)
+                            AddItemPosition.BOTTOM -> stringResource(R.string.add_position_bottom)
+                        }
+                    },
+                    onSelected = { position ->
+                        addPosition = position
+                        AppPreferencesManager.saveAddItemPosition(context, position)
+                    }
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_app_checkbox_only),
+                    summary = stringResource(R.string.settings_app_checkbox_only_desc),
+                    icon = Icons.Outlined.CheckBox,
                     checked = checkboxOnly,
                     onCheckedChange = { enabled ->
                         checkboxOnly = enabled
                         AppPreferencesManager.saveCheckboxOnly(context, enabled)
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.Default.CheckBox,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 )
 
-                var hideCompleted by remember { mutableStateOf(AppPreferencesManager.loadHideCompleted(context)) }
-                SettingsToggleItem(
-                    headline = stringResource(R.string.settings_hide_completed),
-                    supporting = stringResource(R.string.settings_hide_completed_desc),
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_hide_completed),
+                    summary = stringResource(R.string.settings_hide_completed_desc),
+                    icon = Icons.Outlined.VisibilityOff,
                     checked = hideCompleted,
                     onCheckedChange = { enabled ->
                         hideCompleted = enabled
                         AppPreferencesManager.saveHideCompleted(context, enabled)
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.Default.VisibilityOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 )
             }
 
-            SettingsSection(title = stringResource(R.string.section_language)) {
-                SettingsItem(
-                    headline = stringResource(R.string.label_app_language),
-                    supporting = stringResource(R.string.settings_language_supporting),
-                    trailingText = languageLabel(context, selectedLanguageTag),
-                    onClick = { showLanguageDialog = true },
-                    leadingContent = {
-                        Icon(
-                            Icons.Default.Language,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                )
-            }
-
-            SettingsSection(title = stringResource(R.string.section_notifications)) {
-                SettingsToggleItem(
-                    headline = stringResource(R.string.settings_overdue_notifications),
-                    supporting = if (notificationPermissionDenied) {
+            // --- Notifications ---
+            SettingsGroup(title = stringResource(R.string.section_notifications)) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_overdue_notifications),
+                    summary = if (notificationPermissionDenied) {
                         stringResource(R.string.settings_notifications_permission_required)
                     } else {
                         stringResource(R.string.settings_notifications_supporting)
                     },
+                    icon = Icons.Outlined.Notifications,
                     checked = notificationSettings.enabled,
                     onCheckedChange = { enabled ->
                         if (enabled) {
@@ -338,211 +355,126 @@ fun AppSettingsScreen(
                             OverdueNotificationSettingsManager.save(context, notificationSettings, activeAccountId)
                             OverdueNotificationScheduler.reschedule(context)
                         }
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 )
 
-                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                SettingsDivider()
 
-                SettingsItem(
-                    headline = stringResource(R.string.settings_notification_timing),
-                    supporting = stringResource(R.string.settings_overdue_notifications_off),
-                    trailingText = stringResource(notificationSettings.timing.labelResId),
-                    onClick = { showTimingDialog = true },
-                    leadingContent = {
-                        Icon(
-                            Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                SettingsChoiceRow(
+                    title = stringResource(R.string.settings_notification_timing),
+                    icon = Icons.Outlined.Schedule,
+                    options = OverdueNotificationSettings.NotificationTiming.entries.toList(),
+                    selected = notificationSettings.timing,
+                    optionLabel = { stringResource(it.labelResId) },
+                    onSelected = { timing ->
+                        notificationSettings = notificationSettings.copy(timing = timing)
+                        OverdueNotificationSettingsManager.save(context, notificationSettings, activeAccountId)
+                        OverdueNotificationScheduler.reschedule(context)
                     }
                 )
 
-                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                SettingsDivider()
 
-                SettingsItem(
-                    headline = stringResource(R.string.settings_notification_repeat),
-                    supporting = stringResource(R.string.settings_notifications_supporting),
-                    trailingText = stringResource(notificationSettings.cadence.labelResId),
-                    onClick = { showCadenceDialog = true },
-                    leadingContent = {
-                        Icon(
-                            Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                SettingsChoiceRow(
+                    title = stringResource(R.string.settings_notification_repeat),
+                    icon = Icons.Outlined.Repeat,
+                    options = OverdueNotificationSettings.ReminderCadence.entries.toList(),
+                    selected = notificationSettings.cadence,
+                    optionLabel = { stringResource(it.labelResId) },
+                    onSelected = { cadence ->
+                        notificationSettings = notificationSettings.copy(cadence = cadence)
+                        OverdueNotificationSettingsManager.save(context, notificationSettings, activeAccountId)
+                        OverdueNotificationScheduler.reschedule(context)
                     }
                 )
 
                 if (!isLoading && availableLists.isNotEmpty()) {
-                    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                    SettingsDivider()
 
-                    SettingsItem(
-                        headline = stringResource(R.string.settings_notification_lists),
-                        supporting = stringResource(R.string.settings_notification_lists_supporting),
-                        trailingText = notificationListSummary(
+                    SettingsLinkRow(
+                        title = stringResource(R.string.settings_notification_lists),
+                        summary = notificationListSummary(
                             context = context,
                             settings = notificationSettings,
                             availableLists = availableLists
                         ),
-                        onClick = { showNotificationListsDialog = true },
-                        leadingContent = {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        icon = Icons.AutoMirrored.Outlined.List,
+                        onClick = { showNotificationListsDialog = true }
                     )
                 }
             }
 
+            // --- Lists (icons, order, hidden) ---
+            if (isLoading) {
+                SettingsGroup(title = stringResource(R.string.section_list_icons)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                }
+            } else if (availableLists.isNotEmpty()) {
+                AppListIconsSection(availableLists = availableLists, accountId = activeAccountId)
+            }
+
+            // --- Servers ---
             if (!tokenManager.isDemoMode) {
-                SettingsSection(title = stringResource(R.string.section_servers)) {
+                SettingsGroup(title = stringResource(R.string.section_servers)) {
                     servers.forEach { (id, name) ->
                         val isActive = id == activeAccountId
-                        SettingsItem(
-                            headline = name,
-                            supporting = tokenManager.account(id)?.serverUrl,
-                            trailingText = if (isActive) stringResource(R.string.label_server_active) else null,
+                        SettingsLinkRow(
+                            title = name,
+                            summary = tokenManager.account(id)?.serverUrl,
+                            icon = if (isActive) Icons.Outlined.CheckCircle else Icons.Outlined.Dns,
+                            iconTint = if (isActive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                             onClick = { editServerId = id },
-                            leadingContent = {
-                                Icon(
-                                    if (isActive) Icons.Default.CheckCircle else Icons.Default.Dns,
-                                    contentDescription = null,
-                                    tint = if (isActive) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            trailing = if (isActive) {
+                                {
+                                    Text(
+                                        text = stringResource(R.string.label_server_active),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            } else {
+                                null
                             }
                         )
-                        HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                        SettingsDivider()
                     }
-                    SettingsItem(
-                        headline = stringResource(R.string.action_add_server),
-                        supporting = stringResource(R.string.settings_add_server_supporting),
-                        onClick = onAddServer,
-                        leadingContent = {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    SettingsLinkRow(
+                        title = stringResource(R.string.action_add_server),
+                        summary = stringResource(R.string.settings_add_server_supporting),
+                        icon = Icons.Outlined.Add,
+                        onClick = onAddServer
                     )
                 }
             }
 
-            SettingsSection(title = stringResource(R.string.section_account)) {
-                SettingsItem(
-                    headline = stringResource(R.string.action_logout),
-                    headlineColor = MaterialTheme.colorScheme.error,
-                    supporting = stringResource(R.string.settings_logout_supporting),
+            // --- Account ---
+            SettingsGroup(title = stringResource(R.string.section_account)) {
+                SettingsLinkRow(
+                    title = stringResource(R.string.action_logout),
+                    summary = stringResource(R.string.settings_logout_supporting),
+                    icon = Icons.AutoMirrored.Outlined.Logout,
+                    iconTint = MaterialTheme.colorScheme.error,
+                    titleColor = MaterialTheme.colorScheme.error,
                     onClick = {
                         tokenManager.clearAll()
                         OverdueNotificationScheduler.cancelAll(context)
                         onLogout()
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
-                        )
                     }
                 )
             }
 
             AboutSection()
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
         }
-    }
-
-    if (showLanguageDialog) {
-        AlertDialog(
-            onDismissRequest = { showLanguageDialog = false },
-            title = { Text(stringResource(R.string.label_app_language)) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    appLanguageOptions.forEach { option ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    selectedLanguageTag = option.tag
-                                    applyAppLanguage(context, option.tag)
-                                    showLanguageDialog = false
-                                }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selectedLanguageTag == option.tag,
-                                onClick = {
-                                    selectedLanguageTag = option.tag
-                                    applyAppLanguage(context, option.tag)
-                                    showLanguageDialog = false
-                                }
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = option.label(context),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showLanguageDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
-    }
-
-    if (showTimingDialog) {
-        SingleChoiceSettingsDialog(
-            title = stringResource(R.string.settings_notification_timing),
-            selectedValue = notificationSettings.timing,
-            options = OverdueNotificationSettings.NotificationTiming.entries,
-            labelFor = { stringResource(it.labelResId) },
-            onDismiss = { showTimingDialog = false },
-            onSelected = { timing ->
-                notificationSettings = notificationSettings.copy(timing = timing)
-                OverdueNotificationSettingsManager.save(context, notificationSettings, activeAccountId)
-                OverdueNotificationScheduler.reschedule(context)
-                showTimingDialog = false
-            }
-        )
-    }
-
-    if (showCadenceDialog) {
-        SingleChoiceSettingsDialog(
-            title = stringResource(R.string.settings_notification_repeat),
-            selectedValue = notificationSettings.cadence,
-            options = OverdueNotificationSettings.ReminderCadence.entries,
-            labelFor = { stringResource(it.labelResId) },
-            onDismiss = { showCadenceDialog = false },
-            onSelected = { cadence ->
-                notificationSettings = notificationSettings.copy(cadence = cadence)
-                OverdueNotificationSettingsManager.save(context, notificationSettings, activeAccountId)
-                OverdueNotificationScheduler.reschedule(context)
-                showCadenceDialog = false
-            }
-        )
     }
 
     editServerId?.let { id ->
@@ -595,6 +527,26 @@ fun AppSettingsScreen(
                 OverdueNotificationScheduler.reschedule(context)
                 showNotificationListsDialog = false
             }
+        )
+    }
+}
+
+@Composable
+private fun AboutSection() {
+    SettingsGroup(title = stringResource(R.string.section_about)) {
+        SettingsLinkRow(
+            title = stringResource(R.string.app_name),
+            summary = stringResource(R.string.settings_a5_version, BuildConfig.VERSION_NAME),
+            icon = Icons.Outlined.Info
+        )
+
+        SettingsDivider()
+
+        // Apache-2.0 attribution for the upstream project, as plain text.
+        SettingsLinkRow(
+            title = stringResource(R.string.settings_a5_open_source),
+            summary = stringResource(R.string.settings_a5_attribution),
+            icon = Icons.Outlined.Gavel
         )
     }
 }
@@ -744,86 +696,6 @@ private fun languageLabel(context: android.content.Context, languageTag: String?
 }
 
 @Composable
-private fun AboutSection() {
-    val context = LocalContext.current
-
-    SettingsSection(title = stringResource(R.string.section_about)) {
-        SettingsItem(
-            headline = stringResource(R.string.label_version),
-            trailingText = BuildConfig.VERSION_NAME,
-            leadingContent = {
-                Icon(
-                    Icons.Default.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        )
-
-        HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-
-        SettingsItem(
-            headline = stringResource(R.string.label_based_on),
-            trailingText = "IT-BAER",
-            onClick = {
-                openExternalUrl(
-                    context = context,
-                    url = "https://github.com/IT-BAER/hado"
-                )
-            },
-            leadingContent = {
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        )
-
-        HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-
-        SettingsItem(
-            headline = stringResource(R.string.label_privacy_policy),
-            trailingText = stringResource(R.string.settings_open_link),
-            onClick = {
-                openExternalUrl(
-                    context = context,
-                    url = "https://github.com/IT-BAER/hado/blob/master/PRIVACY.md"
-                )
-            },
-            leadingContent = {
-                Icon(
-                    Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        )
-
-        HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-
-        SettingsItem(
-            headline = stringResource(R.string.label_source_code),
-            trailingText = stringResource(R.string.settings_open_link),
-            onClick = {
-                openExternalUrl(
-                    context = context,
-                    url = "https://github.com/IT-BAER/hado"
-                )
-            },
-            leadingContent = {
-                Icon(
-                    Icons.Default.Code,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        )
-    }
-
-}
-
-@Composable
 private fun AppListIconsSection(
     availableLists: List<Triple<String, String, String?>>,
     accountId: String?
@@ -878,7 +750,7 @@ private fun AppListIconsSection(
         pendingImageEntityId = null
     }
 
-    SettingsSection(title = stringResource(R.string.section_list_icons)) {
+    SettingsGroup(title = stringResource(R.string.section_list_icons)) {
         if (syncAvailability == ListIconHaSyncManager.SyncAvailability.REQUIRES_ADMIN) {
             Text(
                 text = stringResource(R.string.list_icon_sync_requires_admin),
@@ -886,105 +758,111 @@ private fun AppListIconsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
+            SettingsDivider(inset = false)
         }
 
         order.forEach { entityId -> key(entityId) {
-          listsById[entityId]?.let { (_, name, haIcon) ->
-            val resolved = remember(entityId, iconVersion) {
-                ListIconManager.resolveIcon(context, iconKey(entityId), haIcon)
-            }
-            val isDragging = draggingId == entityId
-
-            SettingsItem(
-                modifier = Modifier
-                    .onGloballyPositioned { rowHeights[entityId] = it.size.height.toFloat() }
-                    .zIndex(if (isDragging) 1f else 0f)
-                    .graphicsLayer { translationY = if (isDragging) dragOffset else 0f },
-                dragHandle = {
-                    Icon(
-                        imageVector = Icons.Default.DragIndicator,
-                        contentDescription = stringResource(R.string.cd_reorder_list),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .pointerInput(entityId) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        draggingId = entityId
-                                        dragOffset = 0f
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragOffset += amount.y
-                                        val from = order.indexOf(entityId)
-                                        val neighbor = if (dragOffset > 0) order.getOrNull(from + 1)
-                                        else order.getOrNull(from - 1)
-                                        val h = neighbor?.let { rowHeights[it] }
-                                        if (neighbor != null && h != null && abs(dragOffset) > h / 2) {
-                                            val to = if (dragOffset > 0) from + 1 else from - 1
-                                            order = order.toMutableList().apply {
-                                                add(to, removeAt(from))
-                                            }
-                                            dragOffset -= if (dragOffset > 0) h else -h
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        draggingId = null
-                                        dragOffset = 0f
-                                        AppPreferencesManager.saveListOrder(context, accountId, order)
-                                    },
-                                    onDragCancel = {
-                                        draggingId = null
-                                        dragOffset = 0f
-                                        AppPreferencesManager.saveListOrder(context, accountId, order)
-                                    }
-                                )
-                            }
-                    )
-                },
-                headline = name,
-                supporting = stringResource(R.string.label_tap_to_change),
-                onClick = {
-                        iconDialogEntityId = entityId
-                        iconDialogListName = name
-                        iconDialogHaIcon = haIcon
-                    iconDialogResolvedIcon = resolved
-                    },
-                leadingContent = {
-                    resolved?.let {
-                        ListIconPreview(
-                            resolvedIcon = it,
-                            size = 32.dp,
-                            emojiColor = MaterialTheme.colorScheme.onSurface,
-                            backgroundColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    } ?: NoIconPlaceholder()
-                },
-                trailingContent = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
-                        Checkbox(
-                            checked = entityId in hiddenLists,
-                            onCheckedChange = { hide ->
-                                AppPreferencesManager.setListHidden(context, accountId, entityId, hide)
-                                hiddenLists = if (hide) hiddenLists + entityId else hiddenLists - entityId
-                            }
-                        )
-                        Text(
-                            text = stringResource(R.string.label_hide_list),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            listsById[entityId]?.let { (_, name, haIcon) ->
+                val resolved = remember(entityId, iconVersion) {
+                    ListIconManager.resolveIcon(context, iconKey(entityId), haIcon)
                 }
-            )
+                val isDragging = draggingId == entityId
 
-            if (entityId != order.last()) {
-                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                ListItem(
+                    modifier = Modifier
+                        .onGloballyPositioned { rowHeights[entityId] = it.size.height.toFloat() }
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer { translationY = if (isDragging) dragOffset else 0f }
+                        .fillMaxWidth()
+                        .clickable {
+                            iconDialogEntityId = entityId
+                            iconDialogListName = name
+                            iconDialogHaIcon = haIcon
+                            iconDialogResolvedIcon = resolved
+                        },
+                    headlineContent = { Text(name) },
+                    supportingContent = { Text(stringResource(R.string.label_tap_to_change)) },
+                    leadingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.DragIndicator,
+                                contentDescription = stringResource(R.string.cd_reorder_list),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .pointerInput(entityId) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggingId = entityId
+                                                dragOffset = 0f
+                                            },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                dragOffset += amount.y
+                                                val from = order.indexOf(entityId)
+                                                val neighbor = if (dragOffset > 0) order.getOrNull(from + 1)
+                                                else order.getOrNull(from - 1)
+                                                val h = neighbor?.let { rowHeights[it] }
+                                                if (neighbor != null && h != null && abs(dragOffset) > h / 2) {
+                                                    val to = if (dragOffset > 0) from + 1 else from - 1
+                                                    order = order.toMutableList().apply {
+                                                        add(to, removeAt(from))
+                                                    }
+                                                    dragOffset -= if (dragOffset > 0) h else -h
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                draggingId = null
+                                                dragOffset = 0f
+                                                AppPreferencesManager.saveListOrder(context, accountId, order)
+                                            },
+                                            onDragCancel = {
+                                                draggingId = null
+                                                dragOffset = 0f
+                                                AppPreferencesManager.saveListOrder(context, accountId, order)
+                                            }
+                                        )
+                                    }
+                            )
+                            if (resolved != null) {
+                                ListIconPreview(
+                                    resolvedIcon = resolved,
+                                    size = 32.dp,
+                                    emojiColor = MaterialTheme.colorScheme.onSurface,
+                                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            } else {
+                                NoIconPlaceholder()
+                            }
+                        }
+                    },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = entityId in hiddenLists,
+                                onCheckedChange = { hide ->
+                                    AppPreferencesManager.setListHidden(context, accountId, entityId, hide)
+                                    hiddenLists = if (hide) hiddenLists + entityId else hiddenLists - entityId
+                                }
+                            )
+                            Text(
+                                text = stringResource(R.string.label_hide_list),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    colors = if (isDragging) {
+                        ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+                    } else {
+                        settingsListItemColors()
+                    }
+                )
+
+                if (entityId != order.last()) {
+                    SettingsDivider()
+                }
             }
-          }
         } }
     }
 
@@ -1057,112 +935,12 @@ private fun NoIconPlaceholder() {
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
-                text = "—",
+                text = "-",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 16.sp
             )
         }
     }
-}
-
-@Composable
-private fun SettingsToggleItem(
-    headline: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    supporting: String? = null,
-    leadingContent: (@Composable () -> Unit)? = null
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.size(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            leadingContent?.invoke()
-        }
-
-        Spacer(Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (supporting != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = supporting,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Spacer(Modifier.width(8.dp))
-
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
-    }
-}
-
-@Composable
-private fun <T> SingleChoiceSettingsDialog(
-    title: String,
-    selectedValue: T,
-    options: Iterable<T>,
-    labelFor: @Composable (T) -> String,
-    onDismiss: () -> Unit,
-    onSelected: (T) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                options.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelected(option) }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = option == selectedValue,
-                            onClick = { onSelected(option) }
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = labelFor(option),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        }
-    )
 }
 
 @Composable
@@ -1250,106 +1028,6 @@ private fun NotificationListsDialog(
             }
         }
     )
-}
-
-@Composable
-private fun SettingsSection(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize()
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(bottom = 10.dp)
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            tonalElevation = 2.dp,
-            color = MaterialTheme.colorScheme.surface
-        ) {
-            Column(
-                modifier = Modifier.padding(8.dp),
-                content = content
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsItem(
-    headline: String,
-    modifier: Modifier = Modifier,
-    supporting: String? = null,
-    trailingText: String? = null,
-    headlineColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
-    onClick: (() -> Unit)? = null,
-    leadingContent: (@Composable () -> Unit)? = null,
-    trailingContent: (@Composable () -> Unit)? = null,
-    dragHandle: (@Composable () -> Unit)? = null
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .let {
-                if (onClick != null) {
-                    it.clickable(onClick = onClick)
-                } else {
-                    it
-                }
-            }
-            .padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        dragHandle?.invoke()
-
-        Box(
-            modifier = Modifier.size(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            leadingContent?.invoke()
-        }
-
-        Spacer(Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.bodyLarge,
-                color = headlineColor
-            )
-            if (supporting != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = supporting,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        if (trailingText != null) {
-            Text(
-                text = trailingText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        trailingContent?.invoke()
-    }
-}
-
-private fun openExternalUrl(context: android.content.Context, url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-    context.startActivity(intent)
 }
 
 private suspend fun fetchLists(context: android.content.Context): List<Triple<String, String, String?>> {

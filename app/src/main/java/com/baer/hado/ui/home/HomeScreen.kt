@@ -2,8 +2,6 @@
 
 package com.baer.hado.ui.home
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -40,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -50,12 +47,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -78,7 +73,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -120,7 +114,6 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showNewListDialog by remember { mutableStateOf(false) }
     var showDeleteListDialog by remember { mutableStateOf(false) }
-    var showSupportDialog by remember { mutableStateOf(false) }
     var showServerMenu by remember { mutableStateOf(false) }
     val selectedList = uiState.todoLists.find { it.entityId == uiState.selectedListId }
     val selectedListIndex = uiState.todoLists.indexOfFirst { it.entityId == uiState.selectedListId }
@@ -244,13 +237,6 @@ fun HomeScreen(
                         IconButton(onClick = { showNewListDialog = true }) {
                             Icon(Icons.Default.Add, contentDescription = stringResource(R.string.cd_new_list))
                         }
-                    }
-                    IconButton(onClick = { showSupportDialog = true }) {
-                        Icon(
-                            Icons.Default.Favorite,
-                            contentDescription = stringResource(R.string.section_support),
-                            tint = Color(0xFF9C27B0)
-                        )
                     }
                     IconButton(onClick = { viewModel.loadItems(force = true) }) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.cd_refresh))
@@ -409,48 +395,6 @@ fun HomeScreen(
             onCreate = { name ->
                 viewModel.createList(name)
                 showNewListDialog = false
-            }
-        )
-    }
-
-    if (showSupportDialog) {
-        AlertDialog(
-            onDismissRequest = { showSupportDialog = false },
-            title = { Text(stringResource(R.string.section_support)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = stringResource(R.string.support_optional_donation),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    FilledTonalButton(
-                        onClick = {
-                            openExternalUrl(context, "https://www.buymeacoffee.com/itbaer")
-                            showSupportDialog = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.label_buy_me_a_coffee))
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            openExternalUrl(context, "https://www.paypal.com/donate/?hosted_button_id=5XXRC7THMTRRS")
-                            showSupportDialog = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.label_donate_paypal))
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showSupportDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
             }
         )
     }
@@ -694,11 +638,6 @@ private fun StatPill(
             overflow = TextOverflow.Ellipsis
         )
     }
-}
-
-private fun openExternalUrl(context: android.content.Context, url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-    context.startActivity(intent)
 }
 
 @Composable
