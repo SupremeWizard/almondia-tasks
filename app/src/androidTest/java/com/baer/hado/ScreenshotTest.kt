@@ -1,0 +1,500 @@
+package com.baer.hado
+
+import android.app.Activity
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import android.util.SizeF
+import android.view.View
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.baer.hado.almondia.Person
+import com.baer.hado.data.local.AppPreferencesManager
+import com.baer.hado.data.local.LocalTodoStore
+import com.baer.hado.data.local.ThemeMode
+import com.baer.hado.data.local.TokenManager
+import com.baer.hado.ui.MainActivity
+import com.baer.hado.widget.ItemEditorActivity
+import com.baer.hado.widget.ListIconManager
+import com.baer.hado.widget.TodoWidget
+import com.baer.hado.widget.TodoWidgetKeys
+import com.baer.hado.widget.TodoWidgetReceiver
+import com.baer.hado.widget.WidgetListData
+import com.baer.hado.widget.WidgetSettings
+import com.baer.hado.widget.WidgetSettingsActivity
+import com.baer.hado.widget.WidgetSettingsManager
+import com.google.gson.Gson
+import kotlinx.coroutines.runBlocking
+import org.junit.AfterClass
+import org.junit.Before
+import org.junit.FixMethodOrder
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+import java.io.File
+import java.io.FileOutputStream
+import java.time.LocalDate
+
+/**
+ * Not a real test: captures screenshots of the app's screens in demo mode (no server) for a visual
+ * check before release. Each screen is its own test, and a problem is logged instead of failing.
+ * Run by the "screenshots" CI job; images land in /sdcard/Download/almond5-shots.
+ */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class ScreenshotTest {
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context: Context = instrumentation.targetContext
+    private val device: UiDevice = UiDevice.getInstance(instrumentation)
+    private val gson = Gson()
+
+    @Before
+    fun setUp() {
+        safely("setUp") {
+            TokenManager(context).isDemoMode = true
+            seedDemoData(context)
+            device.wakeUp()
+            shell("wm dismiss-keyguard")
+        }
+    }
+
+    // --- Home and settings ---
+
+    @Test
+    fun t01_homeLight() = mainActivityShot("01_home_light", ThemeMode.LIGHT) { }
+
+    @Test
+    fun t02_homeDark() = mainActivityShot("02_home_dark", ThemeMode.DARK) { }
+
+    @Test
+    fun t03_settingsLight() = mainActivityShot("03_settings_light", ThemeMode.LIGHT) { openSettings() }
+
+    @Test
+    fun t04_settingsLightScrolled() = mainActivityShot("04_settings_light_scrolled", ThemeMode.LIGHT) {
+        openSettings()
+        scrollDown(1)
+    }
+
+    @Test
+    fun t05_settingsLightBottom() = mainActivityShot("05_settings_light_bottom", ThemeMode.LIGHT) {
+        openSettings()
+        scrollDown(4)
+    }
+
+    @Test
+    fun t06_settingsDark() = mainActivityShot("06_settings_dark", ThemeMode.DARK) { openSettings() }
+
+    @Test
+    fun t07_settingsDarkScrolled() = mainActivityShot("07_settings_dark_scrolled", ThemeMode.DARK) {
+        openSettings()
+        scrollDown(1)
+    }
+
+    // --- Item editor ---
+
+    @Test
+    fun t10_editorAddLight() = editorShot("10_editor_add_light", ThemeMode.LIGHT, edit = false) { }
+
+    @Test
+    fun t11_editorAddDark() = editorShot("11_editor_add_dark", ThemeMode.DARK, edit = false) { }
+
+    @Test
+    fun t12_editorEditDark() = editorShot("12_editor_edit_dark", ThemeMode.DARK, edit = true) { }
+
+    @Test
+    fun t13_editorEditLight() = editorShot("13_editor_edit_light", ThemeMode.LIGHT, edit = true) { }
+
+    @Test
+    fun t14_editorEditLightDetails() = editorShot("14_editor_edit_light_details", ThemeMode.LIGHT, edit = true) {
+        openDetails()
+    }
+
+    @Test
+    fun t15_editorEditDarkDetails() = editorShot("15_editor_edit_dark_details", ThemeMode.DARK, edit = true) {
+        openDetails()
+    }
+
+    // --- Home screen widget and its settings ---
+
+    @Test
+    fun t20_widgetAgendaLight() = widgetShot("20_widget_agenda_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA)
+
+    @Test
+    fun t21_widgetAgendaDark() = widgetShot("21_widget_agenda_dark", ThemeMode.DARK, WidgetSettings.Layout.AGENDA)
+
+    @Test
+    fun t22_widgetByListLight() = widgetShot("22_widget_bylist_light", ThemeMode.LIGHT, WidgetSettings.Layout.BY_LIST)
+
+    @Test
+    fun t23_widgetByListDark() = widgetShot("23_widget_bylist_dark", ThemeMode.DARK, WidgetSettings.Layout.BY_LIST)
+
+    @Test
+    fun t24_widgetSettingsLight() = widgetSettingsShot("24_widget_settings_light", ThemeMode.LIGHT, scrolls = 0)
+
+    @Test
+    fun t25_widgetSettingsLightScrolled() =
+        widgetSettingsShot("25_widget_settings_light_scrolled", ThemeMode.LIGHT, scrolls = 1)
+
+    @Test
+    fun t26_widgetSettingsDark() = widgetSettingsShot("26_widget_settings_dark", ThemeMode.DARK, scrolls = 0)
+
+    @Test
+    fun t27_widgetSettingsDarkScrolled() =
+        widgetSettingsShot("27_widget_settings_dark_scrolled", ThemeMode.DARK, scrolls = 1)
+
+    // --- Helpers ---
+
+    private fun mainActivityShot(name: String, mode: ThemeMode, steps: () -> Unit) = safely(name) {
+        AppPreferencesManager.saveThemeMode(context, mode)
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        withActivity(intent) {
+            settle()
+            steps()
+            settle()
+            capture(name)
+        }
+    }
+
+    private fun editorShot(name: String, mode: ThemeMode, edit: Boolean, steps: () -> Unit) = safely(name) {
+        AppPreferencesManager.saveThemeMode(context, mode)
+        val store = LocalTodoStore(context)
+        val lists = store.getLists()
+        val home = lists.first { it.attributes.friendlyName == HOME_LIST }
+        val candidates = lists.take(2).map {
+            mapOf(
+                "entity_id" to it.entityId,
+                "name" to (it.attributes.friendlyName ?: it.entityId),
+                "supported_features" to LocalTodoStore.ALL_FEATURES
+            )
+        }
+        val intent = Intent(context, ItemEditorActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .putExtra(ItemEditorActivity.EXTRA_MODE, if (edit) ItemEditorActivity.MODE_EDIT else ItemEditorActivity.MODE_ADD)
+            .putExtra(ItemEditorActivity.EXTRA_ENTITY_ID, home.entityId)
+            .putExtra(ItemEditorActivity.EXTRA_LIST_NAME, HOME_LIST)
+            .putExtra(ItemEditorActivity.EXTRA_SUPPORTED_FEATURES, LocalTodoStore.ALL_FEATURES)
+            .putExtra(ItemEditorActivity.EXTRA_CANDIDATE_LISTS, gson.toJson(candidates))
+        if (edit) {
+            val item = store.getItems(home.entityId).first { it.summary == LADDER_SUMMARY }
+            intent.putExtra(ItemEditorActivity.EXTRA_ITEM_JSON, gson.toJson(item))
+        }
+        withActivity(intent) {
+            settle()
+            steps()
+            settle()
+            capture(name)
+        }
+    }
+
+    private fun widgetSettingsShot(name: String, mode: ThemeMode, scrolls: Int) = safely(name) {
+        AppPreferencesManager.saveThemeMode(context, mode)
+        val appWidgetId = boundWidgetId ?: bindWidget()
+        saveWidgetSettings(appWidgetId, WidgetSettings.Layout.AGENDA)
+        val intent = Intent(context, WidgetSettingsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        withActivity(intent) {
+            settle()
+            scrollDown(scrolls)
+            settle()
+            capture(name)
+        }
+    }
+
+    /**
+     * Binds a real widget instance of [TodoWidgetReceiver] to a test host, fills its Glance state from the
+     * demo lists like TodoWidgetWorker does, publishes it, then draws the host view off screen at 360x480dp.
+     */
+    private fun widgetShot(name: String, mode: ThemeMode, layout: WidgetSettings.Layout) = safely(name) {
+        AppPreferencesManager.saveThemeMode(context, mode)
+        val appWidgetId = boundWidgetId ?: bindWidget()
+        val settings = saveWidgetSettings(appWidgetId, layout)
+
+        val glanceManager = GlanceAppWidgetManager(context)
+        val glanceId = glanceManager.getGlanceIdBy(appWidgetId)
+        val store = LocalTodoStore(context)
+        val lists = store.getLists().map { list ->
+            val resolved = ListIconManager.resolveIcon(context, list.entityId)
+            WidgetListData(
+                entityId = list.entityId,
+                name = list.attributes.friendlyName ?: list.entityId,
+                items = store.getItems(list.entityId),
+                iconType = resolved?.type?.name?.lowercase(),
+                iconValue = resolved?.value,
+                supportedFeatures = list.attributes.supportedFeatures
+            )
+        }
+        runBlocking {
+            updateAppWidgetState(context, glanceId) { prefs ->
+                prefs[TodoWidgetKeys.ALL_LISTS_KEY] = gson.toJson(lists)
+                prefs[TodoWidgetKeys.SETTINGS_JSON_KEY] = gson.toJson(settings.copy(accountId = null))
+                prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] = appWidgetId.toString()
+                prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = false
+                prefs[TodoWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis()
+            }
+            TodoWidget().publish(context, glanceId)
+        }
+        Thread.sleep(2500)
+
+        val manager = AppWidgetManager.getInstance(context)
+        var bitmap: Bitmap? = null
+        instrumentation.runOnMainSync {
+            val host = widgetHost!!
+            val view = host.createView(context, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
+            val density = context.resources.displayMetrics.density
+            val w = (WIDGET_WIDTH_DP * density).toInt()
+            val h = (WIDGET_HEIGHT_DP * density).toInt()
+            repeat(3) {
+                view.measure(
+                    View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+                )
+                view.layout(0, 0, w, h)
+            }
+            val pad = (24 * density).toInt()
+            val bmp = Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            // A plain mid-tone "wallpaper" so both light and dark widgets stand out.
+            canvas.drawColor(Color.rgb(0x5B, 0x6B, 0x7A))
+            canvas.translate(pad.toFloat(), pad.toFloat())
+            view.draw(canvas)
+            bitmap = bmp
+        }
+        save(name, bitmap ?: error("widget view not drawn"))
+    }
+
+    private fun saveWidgetSettings(appWidgetId: Int, layout: WidgetSettings.Layout): WidgetSettings {
+        val settings = WidgetSettings(
+            layout = layout,
+            assignedFilter = "ANYONE",
+            mePersonId = "person.amit",
+            showDescription = false
+        )
+        WidgetSettingsManager.save(context, appWidgetId, settings)
+        return settings
+    }
+
+    private fun bindWidget(): Int {
+        shell("cmd appwidget grantbind --package ${context.packageName} --user 0")
+        val host = widgetHost ?: AppWidgetHost(context, HOST_ID).also { widgetHost = it }
+        instrumentation.runOnMainSync { host.startListening() }
+        val appWidgetId = host.allocateAppWidgetId()
+        val options = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, WIDGET_WIDTH_DP)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, WIDGET_WIDTH_DP)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, WIDGET_HEIGHT_DP)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, WIDGET_HEIGHT_DP)
+            putParcelableArrayList(
+                AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(SizeF(WIDGET_WIDTH_DP.toFloat(), WIDGET_HEIGHT_DP.toFloat()))
+            )
+        }
+        val provider = ComponentName(context, TodoWidgetReceiver::class.java)
+        val bound = AppWidgetManager.getInstance(context).bindAppWidgetIdIfAllowed(appWidgetId, provider, options)
+        check(bound) { "bindAppWidgetIdIfAllowed returned false" }
+        AppWidgetManager.getInstance(context).updateAppWidgetOptions(appWidgetId, options)
+        boundWidgetId = appWidgetId
+        Thread.sleep(1500)
+        return appWidgetId
+    }
+
+    private fun openSettings() {
+        val button = device.wait(Until.findObject(By.desc("Settings")), 8000)
+            ?: error("Settings button not found")
+        button.click()
+        settle()
+    }
+
+    private fun openDetails() {
+        var details = device.wait(Until.findObject(By.textStartsWith("Details")), 3000)
+        var tries = 0
+        while (details == null && tries < 4) {
+            scrollDown(1)
+            details = device.findObject(By.textStartsWith("Details"))
+            tries++
+        }
+        details ?: error("Details section not found")
+        details.click()
+        Thread.sleep(800)
+        // Bring the opened section into view.
+        scrollDown(1)
+    }
+
+    private fun scrollDown(times: Int) {
+        repeat(times) {
+            val scrollable = device.findObject(By.scrollable(true))
+            if (scrollable != null) {
+                scrollable.scroll(Direction.DOWN, 0.8f)
+            } else {
+                val w = device.displayWidth
+                val h = device.displayHeight
+                device.swipe(w / 2, (h * 0.75).toInt(), w / 2, (h * 0.3).toInt(), 30)
+            }
+            Thread.sleep(700)
+        }
+    }
+
+    private fun settle() {
+        instrumentation.waitForIdleSync()
+        device.waitForIdle(3000)
+        Thread.sleep(2000)
+    }
+
+    private fun withActivity(intent: Intent, block: (Activity) -> Unit) {
+        val activity = instrumentation.startActivitySync(intent)
+        try {
+            block(activity)
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            // Anything the screen started on top (e.g. Settings is in the same activity) goes with it.
+            Thread.sleep(800)
+        }
+    }
+
+    private fun capture(name: String) {
+        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: error("takeScreenshot returned null")
+        save(name, bitmap)
+    }
+
+    private fun save(name: String, bitmap: Bitmap) {
+        val dir = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
+        val file = File(dir, "$name.png")
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        Log.i(TAG, "Saved ${file.absolutePath}")
+        // The app (and its external files dir) may be uninstalled after the run: keep a copy in Download.
+        shell("mkdir -p $PUBLIC_DIR")
+        shell("cp ${file.absolutePath} $PUBLIC_DIR/$name.png")
+        if (!shell("ls $PUBLIC_DIR").contains("$name.png")) {
+            try {
+                File(PUBLIC_DIR).mkdirs()
+                FileOutputStream(File(PUBLIC_DIR, "$name.png")).use {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not copy $name to $PUBLIC_DIR", e)
+            }
+        }
+    }
+
+    /** Runs a shell command as the shell user and returns its output. */
+    private fun shell(command: String): String {
+        val pfd: ParcelFileDescriptor = instrumentation.uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(pfd).use { stream ->
+            stream.bufferedReader().readText()
+        }.also { if (it.isNotBlank()) Log.i(TAG, "$command -> ${it.trim()}") }
+    }
+
+    private fun safely(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            // A screenshot problem is logged, never a failed job.
+            Log.e(TAG, "Screenshot $name failed", t)
+            try {
+                File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
+                    .resolve("$name.error.txt").writeText(Log.getStackTraceString(t))
+                shell("mkdir -p $PUBLIC_DIR")
+                shell("cp ${File(context.getExternalFilesDir(null), "shots/$name.error.txt").absolutePath} $PUBLIC_DIR/")
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "A5Shots"
+        private const val PUBLIC_DIR = "/sdcard/Download/almond5-shots"
+        private const val HOST_ID = 0xA5A5
+        private const val WIDGET_WIDTH_DP = 360
+        private const val WIDGET_HEIGHT_DP = 480
+        private const val HOME_LIST = "Home"
+        private const val GROCERIES_LIST = "Groceries"
+        private const val LAB_LIST = "Home Lab"
+        private const val LADDER_SUMMARY = "Bring the ladder back"
+
+        private var widgetHost: AppWidgetHost? = null
+        private var boundWidgetId: Int? = null
+
+        /** Demo lists and items once per install; persons so "Assigned" shows names. */
+        private fun seedDemoData(context: Context) {
+            val store = LocalTodoStore(context)
+            if (store.getLists().any { it.attributes.friendlyName == HOME_LIST }) return
+
+            val today = LocalDate.now()
+            val home = store.createList(HOME_LIST).entityId
+            val groceries = store.createList(GROCERIES_LIST).entityId
+            val lab = store.createList(LAB_LIST).entityId
+
+            // addItem prepends by default, so add in reverse display order.
+            val done = store.addItem(
+                home, "Water the plants",
+                "Priority: Low\nAdded: ${today.minusDays(3)}\nType: Task",
+                due = today.minusDays(1).toString()
+            )
+            store.updateItemStatus(home, done.uid, completed = true)
+            store.addItem(
+                home, "Call the plumber about the basement drain",
+                "Priority: Medium\nAdded: ${today.minusDays(1)}\nAssigned: person.sharon\nType: Reminder\n\nAsk about the sump pump too.",
+                due = "${today}T15:30:00"
+            )
+            store.addItem(
+                home, "Replace furnace filter",
+                "Priority: High\nAdded: ${today.minusDays(10)}\nAssigned: person.amit\nType: Task\nRepeat: monthly",
+                due = today.minusDays(2).toString()
+            )
+            store.addItem(
+                home, LADDER_SUMMARY,
+                "Priority: High\nAdded: 2026-12-10\nAssigned: person.amit\nType: Reminder\nRepeat: weekly\n\nBring the ladder back from the garage.",
+                due = today.toString()
+            )
+
+            store.addItem(groceries, "Coffee beans", "Priority: Low\nType: Task", due = null)
+            store.addItem(groceries, "Eggs (dozen)", null, due = today.plusDays(1).toString())
+            store.addItem(groceries, "Milk", "Priority: Medium\nAssigned: person.sharon\nType: Task", due = today.toString())
+
+            store.addItem(
+                lab, "Renew the TLS certificate on whale before it expires next week",
+                "Priority: High\nAdded: ${today.minusDays(5)}\nAssigned: person.amit\nType: Task",
+                due = today.plusDays(3).toString()
+            )
+            store.addItem(lab, "Check Synology backup", "Priority: Medium\nType: Task\nRepeat: weekly", due = today.plusDays(1).toString())
+
+            val persons = listOf(
+                Person("person.amit", "Amit", null),
+                Person("person.sharon", "Sharon", null)
+            )
+            context.getSharedPreferences("almondia_data", Context.MODE_PRIVATE).edit()
+                .putString("persons", Gson().toJson(persons))
+                .commit()
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDown() {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            try {
+                AppPreferencesManager.saveThemeMode(context, ThemeMode.SYSTEM)
+                boundWidgetId?.let { id -> widgetHost?.deleteAppWidgetId(id) }
+                instrumentation.runOnMainSync { widgetHost?.stopListening() }
+            } catch (t: Throwable) {
+                Log.w(TAG, "tearDown", t)
+            }
+        }
+    }
+}

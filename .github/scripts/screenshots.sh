@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Runs the ScreenshotTest instrumentation on the booted emulator and pulls the PNGs into ./shots.
+set -x
+APP_ID=com.almond5.tasks.debug
+APP_APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+TEST_APK=$(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
+mkdir -p shots
+
+adb shell svc power stayon true || true
+adb shell input keyevent KEYCODE_WAKEUP || true
+adb shell wm dismiss-keyguard || true
+adb shell settings put system screen_off_timeout 1800000 || true
+
+adb install -r -g "$APP_APK"
+adb install -r -g -t "$TEST_APK"
+adb shell cmd appwidget grantbind --package "$APP_ID" --user 0 || true
+adb shell rm -rf /sdcard/Download/almond5-shots || true
+adb logcat -c || true
+
+timeout 1200 adb shell am instrument -w -r \
+  -e class com.baer.hado.ScreenshotTest \
+  "$APP_ID.test/androidx.test.runner.AndroidJUnitRunner" | tee shots/instrumentation.txt
+
+adb pull /sdcard/Download/almond5-shots/. shots/ || true
+mkdir -p shots/appdata
+adb pull "/sdcard/Android/data/$APP_ID/files/shots/." shots/appdata/ || true
+adb logcat -d > shots/logcat.txt || true
+adb logcat -d -b crash > shots/crash.txt || true
+adb exec-out screencap -p > shots/zz_last_screen.png || true
+ls -la shots shots/appdata
+exit 0

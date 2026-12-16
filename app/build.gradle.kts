@@ -25,6 +25,8 @@ android {
         versionName = "1.5.0-almond5.1"
 
         manifestPlaceholders["appAuthRedirectScheme"] = "hado"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -167,4 +169,11 @@ dependencies {
     // Unit tests (JVM)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    // Instrumented tests (emulator screenshots in CI)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.uiautomator)
 }
