@@ -150,6 +150,14 @@ class ScreenshotTest {
     fun t23_widgetByListDark() = widgetShot("23_widget_bylist_dark", ThemeMode.DARK, WidgetSettings.Layout.BY_LIST)
 
     @Test
+    fun t28_widgetNoTitleLight() =
+        widgetShot("28_widget_notitle_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA, showTitle = false)
+
+    @Test
+    fun t29_widgetNoTitleDark() =
+        widgetShot("29_widget_notitle_dark", ThemeMode.DARK, WidgetSettings.Layout.AGENDA, showTitle = false)
+
+    @Test
     fun t24_widgetSettingsLight() = widgetSettingsShot("24_widget_settings_light", ThemeMode.LIGHT, scrolls = 0)
 
     @Test
@@ -231,12 +239,12 @@ class ScreenshotTest {
      * TodoWidget.publish() uses, then applies the RemoteViews at 360x480dp in a window over the main screen.
      * A bound widget is tried first; when binding is not allowed, a detached render with the same state is used.
      */
-    private fun widgetShot(name: String, mode: ThemeMode, layout: WidgetSettings.Layout) = safely(name) {
+    private fun widgetShot(name: String, mode: ThemeMode, layout: WidgetSettings.Layout, showTitle: Boolean = true) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val appWidgetId = boundWidgetId ?: if (bindAttempted) null else {
             try { bindWidget() } catch (t: Throwable) { Log.w(TAG, "bind failed, rendering detached", t); null }
         }
-        val settings = saveWidgetSettings(appWidgetId ?: FAKE_WIDGET_ID, layout)
+        val settings = saveWidgetSettings(appWidgetId ?: FAKE_WIDGET_ID, layout, showTitle)
 
         val store = LocalTodoStore(context)
         val lists = store.getLists().map { list ->
@@ -351,9 +359,11 @@ class ScreenshotTest {
         )
     }
 
-    private fun saveWidgetSettings(appWidgetId: Int, layout: WidgetSettings.Layout): WidgetSettings {
+    private fun saveWidgetSettings(appWidgetId: Int, layout: WidgetSettings.Layout, showTitle: Boolean = true): WidgetSettings {
         val settings = WidgetSettings(
             layout = layout,
+            showTitle = showTitle,
+            showWidgetMic = !showTitle,
             assignedFilter = "ANYONE",
             mePersonId = "person.amit",
             showDescription = false
