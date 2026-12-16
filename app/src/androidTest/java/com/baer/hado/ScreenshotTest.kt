@@ -204,7 +204,9 @@ class ScreenshotTest {
 
     private fun widgetSettingsShot(name: String, mode: ThemeMode, scrolls: Int) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
-        val appWidgetId = boundWidgetId ?: bindWidget()
+        // The settings screen only needs an id; a fake one still shows it when binding is not possible.
+        val appWidgetId = boundWidgetId
+            ?: try { bindWidget() } catch (t: Throwable) { Log.w(TAG, "bind failed", t); FAKE_WIDGET_ID }
         saveWidgetSettings(appWidgetId, WidgetSettings.Layout.AGENDA)
         val intent = Intent(context, WidgetSettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -420,6 +422,7 @@ class ScreenshotTest {
         private const val TAG = "A5Shots"
         private const val PUBLIC_DIR = "/sdcard/Download/almond5-shots"
         private const val HOST_ID = 0xA5A5
+        private const val FAKE_WIDGET_ID = 424242
         private const val WIDGET_WIDTH_DP = 360
         private const val WIDGET_HEIGHT_DP = 480
         private const val HOME_LIST = "Home"

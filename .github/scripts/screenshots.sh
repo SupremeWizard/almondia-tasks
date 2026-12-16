@@ -28,4 +28,18 @@ adb logcat -d > shots/logcat.txt || true
 adb logcat -d -b crash > shots/crash.txt || true
 adb exec-out screencap -p > shots/zz_last_screen.png || true
 ls -la shots shots/appdata
+set +x
+echo "===== screenshot errors ====="
+for f in shots/*.error.txt; do [ -f "$f" ] && { echo "--- $f"; head -40 "$f"; }; done
+echo "===== A5Shots logcat ====="
+grep -E "A5Shots|AndroidRuntime|FATAL" shots/logcat.txt | head -200
+echo "===== crash buffer ====="
+head -100 shots/crash.txt
+# The artifact store may be unreachable for the reviewer; also print each image as base64.
+for f in shots/*.png; do
+  [ -f "$f" ] || continue
+  echo "@@@BEGIN $(basename "$f")"
+  base64 -w 0 "$f"; echo
+  echo "@@@END $(basename "$f")"
+done
 exit 0
