@@ -7,13 +7,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.util.SizeF
-import android.view.View
+import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import androidx.compose.ui.unit.DpSize
@@ -228,7 +228,7 @@ class ScreenshotTest {
 
     /**
      * Renders the real TodoWidget (Glance) with demo lists through Glance's own compose(), the same call
-     * TodoWidget.publish() uses, then applies the RemoteViews and draws them off screen at 360x480dp.
+     * TodoWidget.publish() uses, then applies the RemoteViews at 360x480dp in a window over the main screen.
      * A bound widget is tried first; when binding is not allowed, a detached render with the same state is used.
      */
     private fun widgetShot(name: String, mode: ThemeMode, layout: WidgetSettings.Layout) = safely(name) {
@@ -287,36 +287,50 @@ class ScreenshotTest {
             }
         }
 
-        var bitmap: Bitmap? = null
-        var failure: Throwable? = null
-        instrumentation.runOnMainSync {
-            try {
-                val frame = FrameLayout(context)
-                val applied = remoteViews.apply(context, frame)
-                frame.addView(applied, FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-                ))
-                repeat(3) {
-                    frame.measure(
-                        View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        // Attached to a real window (over the app's main screen) so list rows and rounded corners render
+        // as on a launcher.
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        withActivity(intent) { activity ->
+            settle()
+            var failure: Throwable? = null
+            instrumentation.runOnMainSync {
+                try {
+                    val container = FrameLayout(activity).apply {
+                        // A plain mid-tone "wallpaper" so both light and dark widgets stand out.
+                        setBackgroundColor(Color.rgb(0x5B, 0x6B, 0x7A))
+                        isClickable = true
+                    }
+                    val applied = remoteViews.apply(activity, container)
+                    container.addView(applied, FrameLayout.LayoutParams(w, h, Gravity.CENTER))
+                    activity.addContentView(
+                        container,
+                        ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     )
-                    frame.layout(0, 0, w, h)
+                } catch (t: Throwable) {
+                    failure = t
                 }
-                val pad = (24 * density).toInt()
-                val bmp = Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                // A plain mid-tone "wallpaper" so both light and dark widgets stand out.
-                canvas.drawColor(Color.rgb(0x5B, 0x6B, 0x7A))
-                canvas.translate(pad.toFloat(), pad.toFloat())
-                frame.draw(canvas)
-                bitmap = bmp
-            } catch (t: Throwable) {
-                failure = t
+            }
+            failure?.let { throw it }
+            settle()
+            capture(name)
+            instrumentation.runOnMainSync {
+                val root = activity.findViewById<ViewGroup>(android.R.id.content)
+                Log.i(TAG, "$name view tree:\n" + dumpTree(root.getChildAt(root.childCount - 1), 0))
             }
         }
-        failure?.let { throw it }
-        save(name, bitmap ?: error("widget view not drawn"))
+    }
+
+    /** Class, size and adapter count of each view, to tell an empty widget from an unpopulated list. */
+    private fun dumpTree(view: android.view.View, depth: Int): String = buildString {
+        append("  ".repeat(depth)).append(view.javaClass.simpleName)
+            .append(" ").append(view.width).append("x").append(view.height)
+        if (view is android.widget.AdapterView<*>) append(" adapterCount=").append(view.adapter?.count)
+        if (view is android.widget.TextView) append(" \"").append(view.text.take(40)).append("\"")
+        append("\n")
+        if (view is ViewGroup && depth < 14) {
+            for (i in 0 until view.childCount) append(dumpTree(view.getChildAt(i), depth + 1))
+        }
     }
 
     private fun widgetOptions() = Bundle().apply {
