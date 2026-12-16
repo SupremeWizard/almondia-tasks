@@ -14,7 +14,13 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.util.SizeF
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -205,8 +211,9 @@ class ScreenshotTest {
     private fun widgetSettingsShot(name: String, mode: ThemeMode, scrolls: Int) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         // The settings screen only needs an id; a fake one still shows it when binding is not possible.
-        val appWidgetId = boundWidgetId
-            ?: try { bindWidget() } catch (t: Throwable) { Log.w(TAG, "bind failed", t); FAKE_WIDGET_ID }
+        val appWidgetId = boundWidgetId ?: if (bindAttempted) FAKE_WIDGET_ID else {
+            try { bindWidget() } catch (t: Throwable) { Log.w(TAG, "bind failed", t); FAKE_WIDGET_ID }
+        }
         saveWidgetSettings(appWidgetId, WidgetSettings.Layout.AGENDA)
         val intent = Intent(context, WidgetSettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -220,16 +227,17 @@ class ScreenshotTest {
     }
 
     /**
-     * Binds a real widget instance of [TodoWidgetReceiver] to a test host, fills its Glance state from the
-     * demo lists like TodoWidgetWorker does, publishes it, then draws the host view off screen at 360x480dp.
+     * Renders the real TodoWidget (Glance) with demo lists through Glance's own compose(), the same call
+     * TodoWidget.publish() uses, then applies the RemoteViews and draws them off screen at 360x480dp.
+     * A bound widget is tried first; when binding is not allowed, a detached render with the same state is used.
      */
     private fun widgetShot(name: String, mode: ThemeMode, layout: WidgetSettings.Layout) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
-        val appWidgetId = boundWidgetId ?: bindWidget()
-        val settings = saveWidgetSettings(appWidgetId, layout)
+        val appWidgetId = boundWidgetId ?: if (bindAttempted) null else {
+            try { bindWidget() } catch (t: Throwable) { Log.w(TAG, "bind failed, rendering detached", t); null }
+        }
+        val settings = saveWidgetSettings(appWidgetId ?: FAKE_WIDGET_ID, layout)
 
-        val glanceManager = GlanceAppWidgetManager(context)
-        val glanceId = glanceManager.getGlanceIdBy(appWidgetId)
         val store = LocalTodoStore(context)
         val lists = store.getLists().map { list ->
             val resolved = ListIconManager.resolveIcon(context, list.entityId)
@@ -242,43 +250,84 @@ class ScreenshotTest {
                 supportedFeatures = list.attributes.supportedFeatures
             )
         }
-        runBlocking {
-            updateAppWidgetState(context, glanceId) { prefs ->
-                prefs[TodoWidgetKeys.ALL_LISTS_KEY] = gson.toJson(lists)
-                prefs[TodoWidgetKeys.SETTINGS_JSON_KEY] = gson.toJson(settings.copy(accountId = null))
-                prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] = appWidgetId.toString()
-                prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = false
-                prefs[TodoWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis()
-            }
-            TodoWidget().publish(context, glanceId)
-        }
-        Thread.sleep(2500)
+        val listsJson = gson.toJson(lists)
+        val settingsJson = gson.toJson(settings.copy(accountId = null))
+        val idText = (appWidgetId ?: FAKE_WIDGET_ID).toString()
 
-        val manager = AppWidgetManager.getInstance(context)
-        var bitmap: Bitmap? = null
-        instrumentation.runOnMainSync {
-            val host = widgetHost!!
-            val view = host.createView(context, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
-            val density = context.resources.displayMetrics.density
-            val w = (WIDGET_WIDTH_DP * density).toInt()
-            val h = (WIDGET_HEIGHT_DP * density).toInt()
-            repeat(3) {
-                view.measure(
-                    View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        val density = context.resources.displayMetrics.density
+        val w = (WIDGET_WIDTH_DP * density).toInt()
+        val h = (WIDGET_HEIGHT_DP * density).toInt()
+        val options = widgetOptions()
+
+        val remoteViews: RemoteViews = runBlocking {
+            if (appWidgetId != null) {
+                val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+                updateAppWidgetState(context, glanceId) { prefs ->
+                    prefs[TodoWidgetKeys.ALL_LISTS_KEY] = listsJson
+                    prefs[TodoWidgetKeys.SETTINGS_JSON_KEY] = settingsJson
+                    prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] = idText
+                    prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = false
+                    prefs[TodoWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis()
+                }
+                TodoWidget().compose(context, glanceId, options, DpSize(WIDGET_WIDTH_DP.dp, WIDGET_HEIGHT_DP.dp))
+            } else {
+                val state = mutablePreferencesOf(
+                    TodoWidgetKeys.ALL_LISTS_KEY to listsJson,
+                    TodoWidgetKeys.SETTINGS_JSON_KEY to settingsJson,
+                    TodoWidgetKeys.APP_WIDGET_ID_KEY to idText,
+                    TodoWidgetKeys.SERVER_REMOVED_KEY to false,
+                    TodoWidgetKeys.RENDER_STAMP_KEY to System.currentTimeMillis()
                 )
-                view.layout(0, 0, w, h)
+                TodoWidget().compose(
+                    context,
+                    options = options,
+                    size = DpSize(WIDGET_WIDTH_DP.dp, WIDGET_HEIGHT_DP.dp),
+                    state = state
+                )
             }
-            val pad = (24 * density).toInt()
-            val bmp = Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            // A plain mid-tone "wallpaper" so both light and dark widgets stand out.
-            canvas.drawColor(Color.rgb(0x5B, 0x6B, 0x7A))
-            canvas.translate(pad.toFloat(), pad.toFloat())
-            view.draw(canvas)
-            bitmap = bmp
         }
+
+        var bitmap: Bitmap? = null
+        var failure: Throwable? = null
+        instrumentation.runOnMainSync {
+            try {
+                val frame = FrameLayout(context)
+                val applied = remoteViews.apply(context, frame)
+                frame.addView(applied, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                ))
+                repeat(3) {
+                    frame.measure(
+                        View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+                    )
+                    frame.layout(0, 0, w, h)
+                }
+                val pad = (24 * density).toInt()
+                val bmp = Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                // A plain mid-tone "wallpaper" so both light and dark widgets stand out.
+                canvas.drawColor(Color.rgb(0x5B, 0x6B, 0x7A))
+                canvas.translate(pad.toFloat(), pad.toFloat())
+                frame.draw(canvas)
+                bitmap = bmp
+            } catch (t: Throwable) {
+                failure = t
+            }
+        }
+        failure?.let { throw it }
         save(name, bitmap ?: error("widget view not drawn"))
+    }
+
+    private fun widgetOptions() = Bundle().apply {
+        putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, WIDGET_WIDTH_DP)
+        putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, WIDGET_WIDTH_DP)
+        putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, WIDGET_HEIGHT_DP)
+        putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, WIDGET_HEIGHT_DP)
+        putParcelableArrayList(
+            AppWidgetManager.OPTION_APPWIDGET_SIZES,
+            arrayListOf(SizeF(WIDGET_WIDTH_DP.toFloat(), WIDGET_HEIGHT_DP.toFloat()))
+        )
     }
 
     private fun saveWidgetSettings(appWidgetId: Int, layout: WidgetSettings.Layout): WidgetSettings {
@@ -293,23 +342,18 @@ class ScreenshotTest {
     }
 
     private fun bindWidget(): Int {
+        bindAttempted = true
         shell("cmd appwidget grantbind --package ${context.packageName} --user 0")
         val host = widgetHost ?: AppWidgetHost(context, HOST_ID).also { widgetHost = it }
         instrumentation.runOnMainSync { host.startListening() }
         val appWidgetId = host.allocateAppWidgetId()
-        val options = Bundle().apply {
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, WIDGET_WIDTH_DP)
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, WIDGET_WIDTH_DP)
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, WIDGET_HEIGHT_DP)
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, WIDGET_HEIGHT_DP)
-            putParcelableArrayList(
-                AppWidgetManager.OPTION_APPWIDGET_SIZES,
-                arrayListOf(SizeF(WIDGET_WIDTH_DP.toFloat(), WIDGET_HEIGHT_DP.toFloat()))
-            )
-        }
+        val options = widgetOptions()
         val provider = ComponentName(context, TodoWidgetReceiver::class.java)
         val bound = AppWidgetManager.getInstance(context).bindAppWidgetIdIfAllowed(appWidgetId, provider, options)
-        check(bound) { "bindAppWidgetIdIfAllowed returned false" }
+        if (!bound) {
+            host.deleteAppWidgetId(appWidgetId)
+            error("bindAppWidgetIdIfAllowed returned false for ${context.opPackageName}")
+        }
         AppWidgetManager.getInstance(context).updateAppWidgetOptions(appWidgetId, options)
         boundWidgetId = appWidgetId
         Thread.sleep(1500)
@@ -432,6 +476,7 @@ class ScreenshotTest {
 
         private var widgetHost: AppWidgetHost? = null
         private var boundWidgetId: Int? = null
+        private var bindAttempted = false
 
         /** Demo lists and items once per install; persons so "Assigned" shows names. */
         private fun seedDemoData(context: Context) {
