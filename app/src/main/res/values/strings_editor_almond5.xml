@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Structured item editor (ItemEditor.kt). English only for now. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="editor_title_new">New item</string>
+    <string name="editor_title_edit">Edit item</string>
+    <string name="editor_label_list">List</string>
+    <string name="editor_label_type">Type</string>
+    <string name="editor_label_priority">Priority</string>
+    <string name="editor_label_due">Due</string>
+    <string name="editor_label_assigned">Assigned to</string>
+    <string name="editor_label_repeat">Repeat</string>
+    <string name="editor_label_notes">Notes</string>
+    <string name="editor_placeholder_notes">Add notes (markdown supported)</string>
+    <string name="editor_details">Details (%1$d)</string>
+    <string name="editor_assigned_nobody">Nobody</string>
+    <string name="editor_assigned_claude">Claude</string>
+    <string name="editor_assigned_hint">A person entity such as person.name, or claude</string>
+    <string name="editor_repeat_none">Does not repeat</string>
+    <string name="editor_repeat_daily">Daily</string>
+    <string name="editor_repeat_weekly">Weekly</string>
+    <string name="editor_repeat_monthly">Monthly</string>
+    <string name="editor_repeat_yearly">Yearly</string>
+    <string name="editor_due_pick_date">Pick date</string>
+    <string name="editor_due_add_time">Add time</string>
+    <string name="editor_cd_clear_time">Clear time</string>
+    <string name="editor_action_complete">Mark complete</string>
+    <string name="editor_action_reopen">Mark not done</string>
+    <string name="editor_delete_title">Delete this item?</string>
+    <string name="editor_delete_text">\"%1$s\" will be removed. This cannot be undone.</string>
+</resources>

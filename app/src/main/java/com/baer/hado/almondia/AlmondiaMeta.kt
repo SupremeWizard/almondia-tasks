@@ -78,5 +78,24 @@ object AlmondiaMeta {
             val eol = headerLines.first().eol.ifEmpty { "\n" }
             return compose(headers, newNotes, eol)
         }
+
+        /**
+         * New text with the header lines replaced by [newHeaders] and the notes by [newNotes].
+         * Unchanged headers and notes return the original text. When only headers change, the
+         * separator and the notes after them are kept byte for byte. Removing every header leaves
+         * the notes alone.
+         */
+        fun withHeaders(newHeaders: List<Pair<String, String>>, newNotes: String = notes): String {
+            if (newHeaders == headers) return withNotes(newNotes)
+            if (newHeaders.isEmpty()) return newNotes
+            if (headerLines.isEmpty()) return compose(newHeaders, newNotes)
+            val eol = headerLines.first().eol.ifEmpty { "\n" }
+            if (newNotes != notes) return compose(newHeaders, newNotes, eol)
+            val lastEol = headerLines.last().eol
+            val head = newHeaders.withIndex().joinToString("") { (i, kv) ->
+                kv.first + ": " + kv.second + (if (i == newHeaders.lastIndex) lastEol else eol)
+            }
+            return head + rest
+        }
     }
 }
