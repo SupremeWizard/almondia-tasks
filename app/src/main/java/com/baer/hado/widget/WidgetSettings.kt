@@ -30,11 +30,12 @@ data class WidgetSettings(
     val accountId: String? = null, // HA server; null = primary server (widgets from before multi-server)
     val hideSingleListName: Boolean = false, // only applies when exactly one list is shown
     val showWidgetMic: Boolean = false,
+    val showDescription: Boolean = false, // show each item's notes (not the header block) under its title
     // Almondia
     val layout: Layout = Layout.AGENDA,
     val assignedFilter: String = "ME", // new widgets: ME; saved widgets without the key stay ANYONE. ANYONE | ME | person entity id (see AssignedFilter)
     val typeFilter: Set<TaskType> = TaskType.entries.toSet(),
-    val openItemsIn: OpenItemsIn = OpenItemsIn.TASKS_AND_REMINDERS,
+    val openItemsIn: OpenItemsIn = OpenItemsIn.APP, // item taps open the app's editor; TASKS_AND_REMINDERS opens HA
     val mePersonId: String? = null, // fallback identity when the HA user cannot be matched to a person
     val quickAddPriority: TaskPriority = TaskPriority.MEDIUM,
     val quickAddType: TaskType = TaskType.TASK
@@ -83,10 +84,13 @@ object WidgetSettingsManager {
     private const val KEY_ACCOUNT_ID = "account_id_"
     private const val KEY_HIDE_SINGLE_LIST_NAME = "hide_single_list_name_"
     private const val KEY_SHOW_WIDGET_MIC = "show_widget_mic_"
+    private const val KEY_SHOW_DESCRIPTION = "show_description_"
     private const val KEY_LAYOUT = "layout_"
     private const val KEY_ASSIGNED_FILTER = "assigned_filter_"
     private const val KEY_TYPE_FILTER = "type_filter_"
     private const val KEY_OPEN_ITEMS_IN = "open_items_in_"
+    /** Set once the one-time switch of saved widgets to open items in the app has run (or the widget was saved since). */
+    private const val KEY_OPEN_IN_APP_MIGRATED = "open_in_app_migrated_v2_"
     private const val KEY_ME_PERSON = "me_person_id_"
     private const val KEY_QUICK_ADD_PRIORITY = "quick_add_priority_"
     private const val KEY_QUICK_ADD_TYPE = "quick_add_type_"
@@ -109,6 +113,7 @@ object WidgetSettingsManager {
     /**
      * Settings JSON stored in widget state. Widgets saved before the Almondia settings existed keep the
      * upstream behavior (by list, item tap opens the in-app view) instead of picking up the new defaults.
+     * A missing openItemsIn means the app's editor, as for new widgets.
      */
     fun parseJson(json: String?): WidgetSettings {
         if (json == null) return WidgetSettings()
@@ -119,6 +124,38 @@ object WidgetSettingsManager {
             assignedFilter = if (obj.has("assignedFilter")) parsed.assignedFilter else "ANYONE",
             openItemsIn = if (obj.has("openItemsIn")) parsed.openItemsIn else WidgetSettings.OpenItemsIn.APP
         )
+    }
+
+    /**
+     * Where item taps open for a saved widget. [stored] is the saved value (null when never saved). Widgets saved
+     * before this version switch to the app's editor once; after that ([alreadyMigrated]) the saved choice stands,
+     * so picking Tasks & Reminders again sticks.
+     */
+    fun openItemsInAfterMigration(
+        stored: WidgetSettings.OpenItemsIn?,
+        alreadyMigrated: Boolean
+    ): WidgetSettings.OpenItemsIn = when {
+        stored == null -> WidgetSettings.OpenItemsIn.APP
+        alreadyMigrated -> stored
+        else -> WidgetSettings.OpenItemsIn.APP
+    }
+
+    /** The widget's saved openItemsIn, running the one-time switch to the app's editor if it has not run yet. */
+    fun loadOpenItemsIn(context: Context, appWidgetId: Int): WidgetSettings.OpenItemsIn {
+        val p = prefs(context)
+        val key = "$KEY_OPEN_ITEMS_IN$appWidgetId"
+        val flagKey = "$KEY_OPEN_IN_APP_MIGRATED$appWidgetId"
+        val storedName = p.getString(key, null)
+        val stored = storedName?.let { enumOr(it, WidgetSettings.OpenItemsIn.APP) }
+        val alreadyMigrated = p.getBoolean(flagKey, false)
+        val result = openItemsInAfterMigration(stored, alreadyMigrated)
+        if (stored != null && !alreadyMigrated) {
+            p.edit()
+                .putString(key, result.name)
+                .putBoolean(flagKey, true)
+                .apply()
+        }
+        return result
     }
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
@@ -173,12 +210,13 @@ object WidgetSettingsManager {
             accountId = p.getString("$KEY_ACCOUNT_ID$appWidgetId", null),
             hideSingleListName = p.getBoolean("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId", false),
             showWidgetMic = p.getBoolean("$KEY_SHOW_WIDGET_MIC$appWidgetId", false),
+            showDescription = p.getBoolean("$KEY_SHOW_DESCRIPTION$appWidgetId", false),
             layout = enumOr(p.getString("$KEY_LAYOUT$appWidgetId", null), WidgetSettings.Layout.BY_LIST),
             assignedFilter = p.getString("$KEY_ASSIGNED_FILTER$appWidgetId", null) ?: "ANYONE",
             typeFilter = p.getStringSet("$KEY_TYPE_FILTER$appWidgetId", null)
                 ?.mapNotNull { n -> TaskType.entries.firstOrNull { it.name == n } }?.toSet()
                 ?: TaskType.entries.toSet(),
-            openItemsIn = enumOr(p.getString("$KEY_OPEN_ITEMS_IN$appWidgetId", null), WidgetSettings.OpenItemsIn.APP),
+            openItemsIn = loadOpenItemsIn(context, appWidgetId),
             mePersonId = p.getString("$KEY_ME_PERSON$appWidgetId", null),
             quickAddPriority = enumOr(p.getString("$KEY_QUICK_ADD_PRIORITY$appWidgetId", null), TaskPriority.MEDIUM),
             quickAddType = enumOr(p.getString("$KEY_QUICK_ADD_TYPE$appWidgetId", null), TaskType.TASK)
@@ -203,10 +241,13 @@ object WidgetSettingsManager {
             putString("$KEY_ACCOUNT_ID$appWidgetId", settings.accountId)
             putBoolean("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId", settings.hideSingleListName)
             putBoolean("$KEY_SHOW_WIDGET_MIC$appWidgetId", settings.showWidgetMic)
+            putBoolean("$KEY_SHOW_DESCRIPTION$appWidgetId", settings.showDescription)
             putString("$KEY_LAYOUT$appWidgetId", settings.layout.name)
             putString("$KEY_ASSIGNED_FILTER$appWidgetId", settings.assignedFilter)
             putStringSet("$KEY_TYPE_FILTER$appWidgetId", settings.typeFilter.map { it.name }.toSet())
             putString("$KEY_OPEN_ITEMS_IN$appWidgetId", settings.openItemsIn.name)
+            // Saved by this version: the choice is the user's own, so the one-time switch must not touch it.
+            putBoolean("$KEY_OPEN_IN_APP_MIGRATED$appWidgetId", true)
             putString("$KEY_ME_PERSON$appWidgetId", settings.mePersonId)
             putString("$KEY_QUICK_ADD_PRIORITY$appWidgetId", settings.quickAddPriority.name)
             putString("$KEY_QUICK_ADD_TYPE$appWidgetId", settings.quickAddType.name)
@@ -240,10 +281,12 @@ object WidgetSettingsManager {
             remove("$KEY_ACCOUNT_ID$appWidgetId")
             remove("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId")
             remove("$KEY_SHOW_WIDGET_MIC$appWidgetId")
+            remove("$KEY_SHOW_DESCRIPTION$appWidgetId")
             remove("$KEY_LAYOUT$appWidgetId")
             remove("$KEY_ASSIGNED_FILTER$appWidgetId")
             remove("$KEY_TYPE_FILTER$appWidgetId")
             remove("$KEY_OPEN_ITEMS_IN$appWidgetId")
+            remove("$KEY_OPEN_IN_APP_MIGRATED$appWidgetId")
             remove("$KEY_ME_PERSON$appWidgetId")
             remove("$KEY_QUICK_ADD_PRIORITY$appWidgetId")
             remove("$KEY_QUICK_ADD_TYPE$appWidgetId")
