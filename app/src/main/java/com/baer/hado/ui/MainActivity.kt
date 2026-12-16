@@ -7,14 +7,23 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navOptions
+import com.baer.hado.data.local.AppPreferencesManager
+import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.ui.navigation.NavGraph
 import com.baer.hado.ui.navigation.Routes
+import com.baer.hado.ui.settings.LocalThemeModeSetter
 import com.baer.hado.ui.theme.HadoTheme
+import com.baer.hado.ui.theme.LocalThemeMode
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -47,16 +56,24 @@ class MainActivity : ComponentActivity() {
         if (!tokenManager.isLoggedIn) intent.data = null
 
         setContent {
-            HadoTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    val navController = rememberNavController()
-                    this@MainActivity.navController = navController
-                    val startDest = if (tokenManager.isLoggedIn) Routes.HOME else Routes.LOGIN
+            // Settings changes the theme through LocalThemeModeSetter; every screen redraws at once.
+            var themeMode by remember { mutableStateOf(AppPreferencesManager.loadThemeMode(this@MainActivity)) }
+            val setThemeMode: (ThemeMode) -> Unit = remember { { mode: ThemeMode -> themeMode = mode } }
+            CompositionLocalProvider(
+                LocalThemeMode provides themeMode,
+                LocalThemeModeSetter provides setThemeMode
+            ) {
+                HadoTheme {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        val navController = rememberNavController()
+                        this@MainActivity.navController = navController
+                        val startDest = if (tokenManager.isLoggedIn) Routes.HOME else Routes.LOGIN
 
-                    NavGraph(
-                        navController = navController,
-                        startDestination = startDest
-                    )
+                        NavGraph(
+                            navController = navController,
+                            startDestination = startDest
+                        )
+                    }
                 }
             }
         }
