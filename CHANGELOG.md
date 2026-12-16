@@ -5,6 +5,11 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1-almond5.1] - 2026-12-16
+
+### Added
+- Widget header counters: overdue (only when something is late), due today, and open, following the widget's own filters. With the title hidden they sit on the left of the top bar; with the title shown, under it. Tapping them opens the app
+
 ## [1.5.0-almond5.1] - 2026-12-16
 
 ### Changed

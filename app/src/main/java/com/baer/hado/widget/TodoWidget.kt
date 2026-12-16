@@ -49,6 +49,7 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -72,6 +73,7 @@ import com.baer.hado.almondia.Persons
 import com.baer.hado.almondia.TaskFilter
 import com.baer.hado.almondia.TaskPriority
 import com.baer.hado.almondia.TaskType
+import com.baer.hado.almondia.HeaderCounts
 import com.baer.hado.data.local.AppPreferencesManager
 import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
@@ -214,6 +216,13 @@ class TodoWidget : GlanceAppWidget() {
                 taskFilter, mePersonId, java.time.Clock.system(zone)
             )
         } else emptyList()
+        // Header counters follow the same filter as the rows, in either layout.
+        val headerCounts = HeaderCounts.from(
+            if (rowContext.agenda) agendaSections else Agenda.build(
+                lists.map { ListInput(it.entityId, it.name, it.items) },
+                taskFilter, mePersonId, java.time.Clock.system(zone)
+            )
+        )
         val listsForRows = if (rowContext.agenda) lists else lists.map { list ->
             list.copy(items = list.items.filter { item ->
                 taskFilter.accepts(ParsedTask.from(list.entityId, list.name, item, zone), mePersonId)
@@ -263,7 +272,7 @@ class TodoWidget : GlanceAppWidget() {
                 .padding(horizontal = outerPadding, vertical = outerPadding)
         ) {
             // Fixed header: never scrolls, always holds the +.
-            HeaderBar(settings, titleAction, addAction, micAction)
+            HeaderBar(settings, titleAction, addAction, micAction, headerCounts)
 
             if (lists.isEmpty()) {
                 Box(
@@ -340,7 +349,13 @@ class TodoWidget : GlanceAppWidget() {
      * row with only voice and the +, so adding never depends on scrolling.
      */
     @Composable
-    private fun HeaderBar(settings: WidgetSettings, titleAction: Action, addAction: Action, micAction: Action?) {
+    private fun HeaderBar(
+        settings: WidgetSettings,
+        titleAction: Action,
+        addAction: Action,
+        micAction: Action?,
+        counts: HeaderCounts
+    ) {
         val context = LocalContext.current
         val compact = settings.compactMode
         if (settings.showTitle) {
@@ -364,15 +379,19 @@ class TodoWidget : GlanceAppWidget() {
                         colorFilter = ColorFilter.tint(GlanceTheme.colors.primary)
                     )
                     Spacer(GlanceModifier.width(2.dp))
-                    Text(
-                        text = settings.customTitle.ifBlank { context.getString(R.string.widget_default_title) },
-                        style = TextStyle(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = settings.fontSize.titleSp.sp,
-                            color = GlanceTheme.colors.onSurface
-                        ),
-                        maxLines = 1
-                    )
+                    Column {
+                        Text(
+                            text = settings.customTitle.ifBlank { context.getString(R.string.widget_default_title) },
+                            style = TextStyle(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = settings.fontSize.titleSp.sp,
+                                color = GlanceTheme.colors.onSurface
+                            ),
+                            maxLines = 1
+                        )
+                        Spacer(GlanceModifier.height(2.dp))
+                        HeaderCounters(counts, settings)
+                    }
                 }
                 if (micAction != null) {
                     HeaderIconButton(R.drawable.ic_widget_mic, R.string.cd_voice_input, micAction, buttonSize)
@@ -389,13 +408,62 @@ class TodoWidget : GlanceAppWidget() {
                     .padding(bottom = if (compact) 2.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Spacer(GlanceModifier.defaultWeight())
+                Box(
+                    modifier = GlanceModifier.defaultWeight().clickable(actionRunCallback<OpenAppAction>()),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    HeaderCounters(counts, settings)
+                }
                 if (micAction != null) {
                     HeaderIconButton(R.drawable.ic_widget_mic, R.string.cd_voice_input, micAction, buttonSize)
                     Spacer(GlanceModifier.width(4.dp))
                 }
                 AddButton(addAction, buttonSize)
             }
+        }
+    }
+
+    /** Small pills: overdue (only when something is late), due today, and all open items. */
+    @Composable
+    private fun HeaderCounters(counts: HeaderCounts, settings: WidgetSettings) {
+        val context = LocalContext.current
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (counts.overdue > 0) {
+                CounterPill(
+                    context.getString(R.string.widget_count_overdue, counts.overdue),
+                    GlanceTheme.colors.errorContainer, GlanceTheme.colors.onErrorContainer, settings
+                )
+                Spacer(GlanceModifier.width(4.dp))
+            }
+            CounterPill(
+                context.getString(R.string.widget_count_today, counts.today),
+                GlanceTheme.colors.secondaryContainer, GlanceTheme.colors.onSecondaryContainer, settings
+            )
+            Spacer(GlanceModifier.width(4.dp))
+            CounterPill(
+                context.getString(R.string.widget_count_open, counts.open),
+                GlanceTheme.colors.surfaceVariant, GlanceTheme.colors.onSurfaceVariant, settings
+            )
+        }
+    }
+
+    @Composable
+    private fun CounterPill(label: String, background: ColorProvider, content: ColorProvider, settings: WidgetSettings) {
+        Box(
+            modifier = GlanceModifier
+                .background(background)
+                .cornerRadius(10.dp)
+                .padding(horizontal = 7.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = label,
+                style = TextStyle(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = (settings.fontSize.headerSp - 1f).sp,
+                    color = content
+                ),
+                maxLines = 1
+            )
         }
     }
 

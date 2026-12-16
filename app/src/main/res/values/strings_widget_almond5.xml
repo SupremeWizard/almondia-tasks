@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="widget_count_overdue" tools:ignore="MissingTranslation">%1$d overdue</string>
+    <string name="widget_count_today" tools:ignore="MissingTranslation">%1$d today</string>
+    <string name="widget_count_open" tools:ignore="MissingTranslation">%1$d open</string>
+</resources>
