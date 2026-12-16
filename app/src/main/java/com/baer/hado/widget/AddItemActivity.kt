@@ -194,8 +194,6 @@ fun TodoListEditor(
     val gson = remember { Gson() }
     val localStore = remember { if (isLocalMode) LocalTodoStore(context) else null }
     val supportsDescription = TodoListFeature.hasFeature(supportedFeatures, TodoListFeature.SET_DESCRIPTION_ON_ITEM)
-    val supportsDueDate = TodoListFeature.hasFeature(supportedFeatures, TodoListFeature.SET_DUE_DATE_ON_ITEM)
-    val supportsDueDatetime = TodoListFeature.hasFeature(supportedFeatures, TodoListFeature.SET_DUE_DATETIME_ON_ITEM)
     // Load cached items instantly, then refresh from HA
     // Cache and icon keys include the server so equal entity ids on two servers stay apart.
     val storageKey = TokenManager.scopedKey(httpClient.accountId, entityId)
@@ -217,6 +215,8 @@ fun TodoListEditor(
     var newlyAddedUids by remember(entityId) { mutableStateOf(setOf<String>()) }
     var draggedItemUid by remember(entityId) { mutableStateOf<String?>(null) }
     var detailItem by remember(entityId) { mutableStateOf<TodoItem?>(null) }
+    // Person entities cached by the widget refresh, for the editor's assignee picker.
+    val editorPersons = remember(httpClient.accountId) { AlmondiaStore.persons(context, httpClient.accountId) }
     var moveCandidate by remember(entityId) { mutableStateOf<TodoItem?>(null) }
     val supportsDelete = TodoListFeature.hasFeature(supportedFeatures, TodoListFeature.DELETE_TODO_ITEM)
     var dragOffsetY by remember(entityId) { mutableFloatStateOf(0f) }
@@ -979,22 +979,35 @@ fun TodoListEditor(
         }
         }  // end Box
 
-        // Item detail dialog (long-press)
+        // Structured item editor (row tap or long-press)
         detailItem?.let { item ->
-        ItemDetailDialog(
-            context = context,
+        val editable = !item.uid.startsWith("temp_")
+        ItemEditorDialog(
             item = item,
-            supportsDescription = supportsDescription,
-            supportsDueDate = supportsDueDate,
-            supportsDueDatetime = supportsDueDatetime,
+            lists = listOf(EditorList(entityId, listName, supportedFeatures)),
+            initialEntityId = entityId,
+            persons = editorPersons,
             onDismiss = { detailItem = null },
-            onMoveToList = if (moveTargets.isNotEmpty() && supportsDelete && !item.uid.startsWith("temp_")) {
+            onDelete = if (supportsDelete && editable) {
+                {
+                    detailItem = null
+                    deleteItem(item)
+                }
+            } else null,
+            onToggleComplete = if (editable) {
+                {
+                    detailItem = null
+                    toggleItem(item)
+                }
+            } else null,
+            onMoveToList = if (moveTargets.isNotEmpty() && supportsDelete && editable) {
                 {
                     detailItem = null
                     moveCandidate = item
                 }
             } else null,
-            onSave = { updatedItem ->
+            onSave = { result ->
+                val updatedItem = result.item
                 // Optimistic UI update
                 items = items.map { if (it.uid == item.uid) updatedItem else it }
                 detailItem = null
@@ -1002,9 +1015,9 @@ fun TodoListEditor(
                 if (isLocalMode) {
                     localStore?.updateItemDetails(
                         entityId, item.uid,
-                        updatedItem.summary,
-                        updatedItem.description,
-                        updatedItem.due
+                        rename = updatedItem.summary,
+                        description = if (updatedItem.description != item.description) updatedItem.description ?: "" else null,
+                        due = if (updatedItem.due != item.due) updatedItem.due ?: "" else null
                     )
                     onChanged()
                 } else {

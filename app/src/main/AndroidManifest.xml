@@ -71,13 +71,24 @@
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Item detail popup floating over the home screen (widget item tap) -->
+        <!-- Former item detail popup: now forwards to ItemEditorActivity (kept for old pending intents) -->
         <activity
             android:name=".widget.ItemDetailActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.HAdo.TransparentFade"
             android:taskAffinity="" />
+
+        <!-- Structured item editor floating over the home screen (widget item tap / add).
+             Handles fold, rotation and resize itself so the form keeps its state. -->
+        <activity
+            android:name=".widget.ItemEditorActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.HAdo.QuickAdd"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Widget Settings / Configuration Activity -->
         <activity
