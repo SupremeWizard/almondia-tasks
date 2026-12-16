@@ -2,41 +2,46 @@ package com.baer.hado.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.BitmapFactory
+import android.content.Intent
+import android.graphics.Bitmap
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.action.Action
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
-import android.content.Intent
-import com.baer.hado.almondia.DeepLinks
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
-import androidx.glance.LocalContext
-import androidx.glance.action.Action
 import androidx.glance.currentState
-import androidx.glance.Image
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -51,32 +56,42 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import com.baer.hado.R
 import com.baer.hado.almondia.Agenda
 import com.baer.hado.almondia.AgendaGroup
+import com.baer.hado.almondia.AlmondiaMeta
 import com.baer.hado.almondia.AssignedFilter
+import com.baer.hado.almondia.CategoryColors
+import com.baer.hado.almondia.DeepLinks
 import com.baer.hado.almondia.HexColor
 import com.baer.hado.almondia.ListInput
 import com.baer.hado.almondia.ParsedTask
-import com.baer.hado.almondia.CategoryColors
 import com.baer.hado.almondia.Person
 import com.baer.hado.almondia.Persons
 import com.baer.hado.almondia.TaskFilter
 import com.baer.hado.almondia.TaskPriority
 import com.baer.hado.almondia.TaskType
-import androidx.glance.unit.ColorProvider
+import com.baer.hado.data.local.AppPreferencesManager
+import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.TodoItem
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import androidx.glance.color.ColorProvider as DayNightColorProvider
+import androidx.glance.material3.ColorProviders as M3ColorProviders
 
 data class WidgetListData(
     val entityId: String,
     val name: String,
     val items: List<TodoItem>,
-    val iconType: String? = null,  // "emoji" or "image"
-    val iconValue: String? = null,  // emoji chars or absolute file path
+    val iconType: String? = null,  // "emoji", "mdi" or "image"
+    val iconValue: String? = null,  // emoji chars, mdi:name, or absolute file path
     val supportedFeatures: Int? = null
 )
 
@@ -101,19 +116,38 @@ class TodoWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
+            ThemedContent()
+        }
+    }
+
+    /**
+     * Applies the app's theme setting. System: Glance's dynamic colors, which follow the system's day/night.
+     * Light or Dark: the wallpaper's dynamic scheme for that mode in both the day and the night slot.
+     */
+    @Composable
+    private fun ThemedContent() {
+        // Reading the state ties this choice to it, so refreshAll's stamp re-runs it after a theme change.
+        currentState<Preferences>()
+        val forced = forcedColorScheme(LocalContext.current)
+        if (forced == null) {
             GlanceTheme {
-                WidgetContent()
+                WidgetContent(forced = null)
+            }
+        } else {
+            GlanceTheme(colors = M3ColorProviders(forced, forced)) {
+                WidgetContent(forced = forced)
             }
         }
     }
 
     @Composable
-    private fun WidgetContent() {
+    private fun WidgetContent(forced: ColorScheme?) {
         val prefs = currentState<Preferences>()
         val listsJson = prefs[TodoWidgetKeys.ALL_LISTS_KEY] ?: "[]"
         val pendingToggleJson = prefs[TodoWidgetKeys.PENDING_TOGGLE_IDS_KEY] ?: "[]"
         val settingsJson = prefs[TodoWidgetKeys.SETTINGS_JSON_KEY]
         val appWidgetId = prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] ?: ""
+        val context = LocalContext.current
 
         val allLists = try {
             val type = object : TypeToken<List<WidgetListData>>() {}.type
@@ -122,11 +156,16 @@ class TodoWidget : GlanceAppWidget() {
             emptyList()
         }
 
-        val settings = try {
+        val stateSettings = try {
             WidgetSettingsManager.parseJson(settingsJson)
         } catch (_: Exception) {
             WidgetSettings()
         }
+        // The saved setting wins, so the one-time switch to the app's editor applies before the next refresh.
+        val widgetIdInt = appWidgetId.toIntOrNull()
+        val settings = if (widgetIdInt != null && WidgetSettingsManager.isConfigured(context, widgetIdInt)) {
+            stateSettings.copy(openItemsIn = WidgetSettingsManager.loadOpenItemsIn(context, widgetIdInt))
+        } else stateSettings
 
         val pendingToggleIds = try {
             val type = object : TypeToken<List<String>>() {}.type
@@ -134,7 +173,6 @@ class TodoWidget : GlanceAppWidget() {
         } catch (_: Exception) {
             emptySet()
         }
-        val context = LocalContext.current
 
         // Apply display filters
         val lists = allLists.let { raw ->
@@ -191,73 +229,41 @@ class TodoWidget : GlanceAppWidget() {
             actionRunCallback<OpenAppAction>()
         }
 
-        val hideListHeader = settings.hideSingleListName && lists.size == 1 && !rowContext.agenda
-        val singleAddTarget = hideListHeader || rowContext.agenda
-        val showMic = settings.showWidgetMic && VoiceInput.isAvailable(context)
+        // The fixed + adds to the first list shown (an agenda has no single list); the editor offers the rest.
+        val candidatesJson = EditorListCandidate.toJson(lists)
+        val defaultList = lists.firstOrNull()
+        val addAction = actionRunCallback<AddInEditorAction>(
+            actionParametersOf(
+                AddInEditorAction.PARAM_ENTITY_ID to (defaultList?.entityId ?: ""),
+                AddInEditorAction.PARAM_LIST_NAME to (defaultList?.name ?: ""),
+                AddInEditorAction.PARAM_SUPPORTED_FEATURES to (defaultList?.supportedFeatures ?: 0).toString(),
+                AddInEditorAction.PARAM_WIDGET_ID to appWidgetId,
+                AddInEditorAction.PARAM_CANDIDATE_LISTS to candidatesJson
+            )
+        )
+        val micAction: Action? = if (defaultList != null && settings.showWidgetMic && VoiceInput.isAvailable(context)) {
+            quickAddAction(defaultList.entityId, defaultList.name, defaultList.supportedFeatures, appWidgetId, startVoice = true)
+        } else null
 
-        val outerPadding = if (settings.compactMode) 6.dp else 12.dp
-        val headerBottomPad = if (settings.compactMode) 4.dp else 8.dp
-        val isDarkTheme = (LocalContext.current.resources.configuration.uiMode and
-                Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val bgModifier = if (settings.backgroundOpacity < 1.0f) {
-            val baseColor = if (isDarkTheme) Color.Black else Color.White
-            GlanceModifier.background(color = baseColor.copy(alpha = settings.backgroundOpacity))
-        } else {
-            GlanceModifier.background(colorProvider = GlanceTheme.colors.widgetBackground)
+        val hideListHeader = settings.hideSingleListName && lists.size == 1 && !rowContext.agenda
+
+        // One icon per list, shared by its header and every row of it.
+        val listIconPx = (LIST_ICON_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val listIcons: Map<String, ListIconSpec?> = lists.associate { list ->
+            list.entityId to resolveListIcon(context, settings, list, listIconPx)
         }
 
+        val outerPadding = if (settings.compactMode) 8.dp else 14.dp
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .then(bgModifier)
-                .cornerRadius(16.dp)
-                .padding(vertical = outerPadding)
+                .appWidgetBackground()
+                .background(widgetBackground(context, settings, forced))
+                .cornerRadius(android.R.dimen.system_app_widget_background_radius)
+                .padding(horizontal = outerPadding, vertical = outerPadding)
         ) {
-            // Top bar
-            if (settings.showTitle) {
-                Row(
-                    modifier = GlanceModifier
-                        .fillMaxWidth()
-                        .padding(bottom = headerBottomPad, start = outerPadding, end = outerPadding),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .clickable(titleAction),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.mipmap.ic_launcher_monochrome),
-                            contentDescription = null,
-                            modifier = GlanceModifier.size(48.dp),
-                            colorFilter = ColorFilter.tint(GlanceTheme.colors.primary)
-                        )
-                        Spacer(GlanceModifier.width(6.dp))
-                        Text(
-                            text = settings.customTitle.ifBlank { LocalContext.current.getString(R.string.widget_default_title) },
-                            style = TextStyle(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = settings.fontSize.titleSp.sp,
-                                color = GlanceTheme.colors.onSurface
-                            ),
-                            maxLines = 1
-                        )
-                    }
-                    if (singleAddTarget) {
-                        QuickAddButtons(lists.first(), appWidgetId, showMic)
-                        Spacer(GlanceModifier.width(4.dp))
-                    }
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_refresh),
-                        contentDescription = LocalContext.current.getString(R.string.cd_refresh),
-                        modifier = GlanceModifier
-                            .size(22.dp)
-                            .clickable(actionRunCallback<RefreshAction>()),
-                        colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant)
-                    )
-                }
-            }
+            // Fixed header: never scrolls, always holds the +.
+            HeaderBar(settings, titleAction, addAction, micAction)
 
             if (lists.isEmpty()) {
                 Box(
@@ -265,7 +271,7 @@ class TodoWidget : GlanceAppWidget() {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = LocalContext.current.getString(
+                        text = context.getString(
                             if (prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] == true) R.string.widget_server_removed
                             else R.string.widget_no_lists
                         ),
@@ -278,23 +284,17 @@ class TodoWidget : GlanceAppWidget() {
             } else {
                 val rows = mutableListOf<WidgetRow>()
                 if (rowContext.agenda) {
-                    val ctx = LocalContext.current
-                    agendaSections.forEach { section ->
-                        rows.add(WidgetRow.SectionHeader(section.group, ctx.getString(agendaLabel(section.group))))
+                    agendaSections.forEachIndexed { index, section ->
+                        rows.add(WidgetRow.SectionHeader(section.group, context.getString(agendaLabel(section.group)), isFirst = index == 0))
                         section.tasks.forEach { task ->
                             val list = lists.first { it.entityId == task.entityId }
                             rows.add(WidgetRow.Item(task.entityId, task.item, list.name, list.supportedFeatures))
                         }
                     }
                     if (agendaSections.isEmpty()) rows.add(WidgetRow.EmptyHint("agenda"))
-                }
-                val anyListHasIcon = settings.showListIcons && lists.any { list ->
-                    (list.iconType != null && list.iconValue != null) ||
-                        ListIconManager.resolveIcon(context, TokenManager.scopedKey(settings.accountId, list.entityId)) != null
-                }
-                if (!rowContext.agenda) listsForRows.forEachIndexed { index, list ->
+                } else listsForRows.forEachIndexed { index, list ->
                     if (!hideListHeader) {
-                        rows.add(WidgetRow.Header(list.entityId, list.name, list.iconType, list.iconValue, list.supportedFeatures, isFirstHeader = index == 0))
+                        rows.add(WidgetRow.Header(list.entityId, list.name, list.supportedFeatures, isFirstHeader = index == 0))
                     }
                     val activeItems = list.items.filter { !it.isCompleted }
                     val completedItems = list.items.filter { it.isCompleted }
@@ -308,19 +308,26 @@ class TodoWidget : GlanceAppWidget() {
                         rows.add(WidgetRow.Item(list.entityId, item, list.name, list.supportedFeatures))
                     }
                 }
-                // Without header and top bar the widget has no other add entry point.
-                if (singleAddTarget && !settings.showTitle) {
-                    rows.add(WidgetRow.AddRow(lists.first().entityId))
-                }
 
                 LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                     items(rows, itemId = { it.stableId }) { row ->
                         when (row) {
-                            is WidgetRow.Header -> ListHeader(row.entityId, row.name, row.iconType, row.iconValue, row.supportedFeatures, row.isFirstHeader, settings, anyListHasIcon, appWidgetId, showMic)
-                            is WidgetRow.Item -> TodoItemRow(row.item, row.entityId, row.listName, row.supportedFeatures, settings, pendingToggleIds.contains(pendingToggleKey(row.entityId, row.item.uid)), appWidgetId, rowContext, openInCompanion)
-                            is WidgetRow.SectionHeader -> SectionHeaderRow(row.label, settings)
+                            is WidgetRow.Header -> ListHeader(row.entityId, row.name, row.supportedFeatures, row.isFirstHeader, listIcons[row.entityId], settings, appWidgetId)
+                            is WidgetRow.Item -> TodoItemRow(
+                                item = row.item,
+                                entityId = row.entityId,
+                                listName = row.listName,
+                                supportedFeatures = row.supportedFeatures,
+                                listIcon = listIcons[row.entityId],
+                                settings = settings,
+                                isPending = pendingToggleIds.contains(pendingToggleKey(row.entityId, row.item.uid)),
+                                appWidgetId = appWidgetId,
+                                rowContext = rowContext,
+                                openInCompanion = openInCompanion,
+                                candidatesJson = candidatesJson
+                            )
+                            is WidgetRow.SectionHeader -> SectionHeaderRow(row.label, row.isFirst, settings)
                             is WidgetRow.EmptyHint -> EmptyHintRow(settings, if (rowContext.agenda) R.string.widget_agenda_empty else R.string.widget_all_done)
-                            is WidgetRow.AddRow -> AddRow(lists.first(), settings, appWidgetId, showMic)
                         }
                     }
                 }
@@ -328,141 +335,170 @@ class TodoWidget : GlanceAppWidget() {
         }
     }
 
+    /**
+     * The top bar. With the title shown: logo, title, voice, refresh and the +. With the title hidden: a compact
+     * row with only voice and the +, so adding never depends on scrolling.
+     */
     @Composable
-    private fun ListHeader(entityId: String, name: String, iconType: String?, iconValue: String?, supportedFeatures: Int?, isFirstHeader: Boolean, settings: WidgetSettings, anyListHasIcon: Boolean, appWidgetId: String, showMic: Boolean) {
-        val topPad = when {
-            settings.compactMode && isFirstHeader -> 10.dp
-            settings.compactMode -> 6.dp
-            isFirstHeader -> 16.dp
-            else -> 10.dp
-        }
-        val bottomPad = if (settings.compactMode) 6.dp else 8.dp
-        val iconSize = (settings.fontSize.titleSp * 1.4f).dp
+    private fun HeaderBar(settings: WidgetSettings, titleAction: Action, addAction: Action, micAction: Action?) {
         val context = LocalContext.current
-        val fallbackIcon = if (settings.showListIcons && (iconType == null || iconValue == null)) {
-            ListIconManager.resolveIcon(context, TokenManager.scopedKey(settings.accountId, entityId))
-        } else {
-            null
-        }
-        val effectiveIconType = fallbackIcon?.type?.name?.lowercase() ?: iconType
-        val effectiveIconValue = fallbackIcon?.value ?: iconValue
-
-        val hzPad = if (settings.compactMode) 6.dp else 12.dp
-
-        Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .padding(start = hzPad, end = hzPad - 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        val compact = settings.compactMode
+        if (settings.showTitle) {
+            val buttonSize = if (compact) 32.dp else 36.dp
             Row(
                 modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(
-                        actionRunCallback<AddItemAction>(
-                            actionParametersOf(
-                                AddItemAction.PARAM_ENTITY_ID to entityId,
-                                AddItemAction.PARAM_LIST_NAME to name,
-                                AddItemAction.PARAM_SUPPORTED_FEATURES to (supportedFeatures ?: 0).toString(),
-                                AddItemAction.PARAM_AUTO_FOCUS to settings.autoFocusOnOpen.toString(),
-                                AddItemAction.PARAM_WIDGET_ID to appWidgetId
-                            )
-                        )
-                    )
-                    .padding(top = topPad, bottom = bottomPad),
+                    .fillMaxWidth()
+                    .padding(bottom = if (compact) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Icon: emoji as text, image as bitmap, mdi as emoji fallback, or placeholder for alignment
-                if (settings.showListIcons) {
-                    if (effectiveIconType == "emoji" && effectiveIconValue != null) {
-                        Text(
-                            text = effectiveIconValue,
-                            style = TextStyle(fontSize = settings.fontSize.titleSp.sp),
-                            maxLines = 1
-                        )
-                        Spacer(GlanceModifier.width(6.dp))
-                    } else if (effectiveIconType == "mdi" && effectiveIconValue != null) {
-                        Text(
-                            text = ListIconManager.mapMdiToEmoji(effectiveIconValue) ?: "📋",
-                            style = TextStyle(fontSize = settings.fontSize.titleSp.sp),
-                            maxLines = 1
-                        )
-                        Spacer(GlanceModifier.width(6.dp))
-                    } else if (effectiveIconType == "image" && effectiveIconValue != null) {
-                        val bitmap = BitmapFactory.decodeFile(effectiveIconValue)
-                        if (bitmap != null) {
-                            Image(
-                                provider = ImageProvider(bitmap),
-                                contentDescription = null,
-                                modifier = GlanceModifier
-                                    .size(iconSize)
-                                    .cornerRadius(iconSize / 2)
-                            )
-                            Spacer(GlanceModifier.width(6.dp))
-                        } else {
-                            val defaultIcon = ListIconManager.resolveIcon(context, TokenManager.scopedKey(settings.accountId, entityId))
-                            if (defaultIcon?.type == ListIconManager.IconType.EMOJI) {
-                                Text(
-                                    text = defaultIcon.value,
-                                    style = TextStyle(fontSize = settings.fontSize.titleSp.sp),
-                                    maxLines = 1
-                                )
-                                Spacer(GlanceModifier.width(6.dp))
-                            } else if (anyListHasIcon) {
-                                Spacer(GlanceModifier.width(iconSize + 6.dp))
-                            }
-                        }
-                    } else if (anyListHasIcon) {
-                        // Placeholder spacer to align with lists that have icons
-                        Spacer(GlanceModifier.width(iconSize + 6.dp))
-                    }
+                Row(
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .clickable(titleAction),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        provider = ImageProvider(R.mipmap.ic_launcher_monochrome),
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(if (compact) 32.dp else 40.dp),
+                        colorFilter = ColorFilter.tint(GlanceTheme.colors.primary)
+                    )
+                    Spacer(GlanceModifier.width(2.dp))
+                    Text(
+                        text = settings.customTitle.ifBlank { context.getString(R.string.widget_default_title) },
+                        style = TextStyle(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = settings.fontSize.titleSp.sp,
+                            color = GlanceTheme.colors.onSurface
+                        ),
+                        maxLines = 1
+                    )
                 }
-                Text(
-                    text = name,
-                    style = TextStyle(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = settings.fontSize.titleSp.sp,
-                        color = GlanceTheme.colors.onSurface
-                    ),
-                    maxLines = 1
-                )
+                if (micAction != null) {
+                    HeaderIconButton(R.drawable.ic_widget_mic, R.string.cd_voice_input, micAction, buttonSize)
+                }
+                HeaderIconButton(R.drawable.ic_widget_refresh, R.string.cd_refresh, actionRunCallback<RefreshAction>(), buttonSize)
+                Spacer(GlanceModifier.width(4.dp))
+                AddButton(addAction, buttonSize)
             }
-            QuickAddButtons(entityId, name, supportedFeatures, appWidgetId, showMic)
+        } else {
+            val buttonSize = if (compact) 28.dp else 32.dp
+            Row(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (compact) 2.dp else 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(GlanceModifier.defaultWeight())
+                if (micAction != null) {
+                    HeaderIconButton(R.drawable.ic_widget_mic, R.string.cd_voice_input, micAction, buttonSize)
+                    Spacer(GlanceModifier.width(4.dp))
+                }
+                AddButton(addAction, buttonSize)
+            }
         }
     }
 
+    /** Filled tonal circular + (Material 3 tonal icon button). */
     @Composable
-    private fun QuickAddButtons(list: WidgetListData, appWidgetId: String, showMic: Boolean) {
-        QuickAddButtons(list.entityId, list.name, list.supportedFeatures, appWidgetId, showMic)
-    }
-
-    @Composable
-    private fun QuickAddButtons(entityId: String, name: String, supportedFeatures: Int?, appWidgetId: String, showMic: Boolean) {
-        if (showMic) {
-            WidgetIconButton(
-                R.drawable.ic_widget_mic,
-                R.string.cd_voice_input,
-                quickAddAction(entityId, name, supportedFeatures, appWidgetId, startVoice = true)
+    private fun AddButton(action: Action, size: Dp) {
+        Box(
+            modifier = GlanceModifier
+                .size(size)
+                .cornerRadius(size / 2)
+                .background(GlanceTheme.colors.primaryContainer)
+                .clickable(action),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                provider = ImageProvider(R.drawable.ic_widget_add),
+                contentDescription = LocalContext.current.getString(R.string.cd_add_item),
+                modifier = GlanceModifier.size(size * 0.6f),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer)
             )
         }
-        WidgetIconButton(
-            R.drawable.ic_widget_add,
-            R.string.cd_add_item,
-            quickAddAction(entityId, name, supportedFeatures, appWidgetId, startVoice = false)
-        )
     }
 
+    /** Standard (untinted background) circular icon button. */
     @Composable
-    private fun WidgetIconButton(@DrawableRes icon: Int, @StringRes description: Int, action: Action) {
+    private fun HeaderIconButton(@DrawableRes icon: Int, @StringRes description: Int, action: Action, size: Dp) {
         Box(
-            modifier = GlanceModifier.size(36.dp).cornerRadius(18.dp).clickable(action),
+            modifier = GlanceModifier.size(size).cornerRadius(size / 2).clickable(action),
             contentAlignment = Alignment.Center
         ) {
             Image(
                 provider = ImageProvider(icon),
                 contentDescription = LocalContext.current.getString(description),
-                modifier = GlanceModifier.size(22.dp),
-                colorFilter = ColorFilter.tint(GlanceTheme.colors.primary)
+                modifier = GlanceModifier.size(size * 0.56f),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant)
+            )
+        }
+    }
+
+    /** By-list layout: the list's name as a small primary label; tapping it opens the list in the app. */
+    @Composable
+    private fun ListHeader(entityId: String, name: String, supportedFeatures: Int?, isFirstHeader: Boolean, icon: ListIconSpec?, settings: WidgetSettings, appWidgetId: String) {
+        val topPad = when {
+            isFirstHeader -> if (settings.compactMode) 2.dp else 4.dp
+            settings.compactMode -> 8.dp
+            else -> 14.dp
+        }
+        val bottomPad = if (settings.compactMode) 2.dp else 4.dp
+        Row(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .cornerRadius(android.R.dimen.system_app_widget_inner_radius)
+                .clickable(
+                    actionRunCallback<AddItemAction>(
+                        actionParametersOf(
+                            AddItemAction.PARAM_ENTITY_ID to entityId,
+                            AddItemAction.PARAM_LIST_NAME to name,
+                            AddItemAction.PARAM_SUPPORTED_FEATURES to (supportedFeatures ?: 0).toString(),
+                            AddItemAction.PARAM_AUTO_FOCUS to settings.autoFocusOnOpen.toString(),
+                            AddItemAction.PARAM_WIDGET_ID to appWidgetId
+                        )
+                    )
+                )
+                .padding(start = 4.dp, end = 4.dp, top = topPad, bottom = bottomPad),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                ListIcon(icon, LIST_ICON_DP.dp, GlanceTheme.colors.primary, settings.fontSize.headerSp)
+                Spacer(GlanceModifier.width(8.dp))
+            }
+            Text(
+                text = name,
+                style = TextStyle(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = (settings.fontSize.headerSp + 1f).sp,
+                    color = GlanceTheme.colors.primary
+                ),
+                maxLines = 1
+            )
+        }
+    }
+
+    /** A list's icon: emoji as text, a picture as is, a font/vector icon tinted with [tint]. */
+    @Composable
+    private fun ListIcon(icon: ListIconSpec, size: Dp, tint: ColorProvider, emojiSp: Float) {
+        when (icon) {
+            is ListIconSpec.Emoji -> Box(modifier = GlanceModifier.size(size), contentAlignment = Alignment.Center) {
+                Text(
+                    text = icon.text,
+                    style = TextStyle(fontSize = emojiSp.sp),
+                    maxLines = 1
+                )
+            }
+            is ListIconSpec.Tinted -> Image(
+                provider = ImageProvider(icon.bitmap),
+                contentDescription = null,
+                modifier = GlanceModifier.size(size),
+                colorFilter = ColorFilter.tint(tint)
+            )
+            is ListIconSpec.Picture -> Image(
+                provider = ImageProvider(icon.bitmap),
+                contentDescription = null,
+                modifier = GlanceModifier.size(size).cornerRadius(size / 2)
             )
         }
     }
@@ -479,53 +515,25 @@ class TodoWidget : GlanceAppWidget() {
         )
 
     @Composable
-    private fun AddRow(list: WidgetListData, settings: WidgetSettings, appWidgetId: String, showMic: Boolean) {
-        val hzPad = if (settings.compactMode) 6.dp else 12.dp
-        Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .padding(start = if (hzPad > 8.dp) (hzPad - 8.dp) else 2.dp, end = hzPad - 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(quickAddAction(list.entityId, list.name, list.supportedFeatures, appWidgetId, startVoice = false)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = GlanceModifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_add),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(20.dp),
-                        colorFilter = ColorFilter.tint(GlanceTheme.colors.primary)
-                    )
-                }
-                Text(
-                    text = LocalContext.current.getString(R.string.cd_add_item),
-                    style = TextStyle(
-                        fontSize = settings.fontSize.itemSp.sp,
-                        color = GlanceTheme.colors.primary
-                    ),
-                    maxLines = 1
-                )
-            }
-            if (showMic) {
-                WidgetIconButton(
-                    R.drawable.ic_widget_mic,
-                    R.string.cd_voice_input,
-                    quickAddAction(list.entityId, list.name, list.supportedFeatures, appWidgetId, startVoice = true)
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun TodoItemRow(item: TodoItem, entityId: String, listName: String, supportedFeatures: Int?, settings: WidgetSettings, isPending: Boolean, appWidgetId: String, rowContext: RowContext, openInCompanion: Boolean) {
+    private fun TodoItemRow(
+        item: TodoItem,
+        entityId: String,
+        listName: String,
+        supportedFeatures: Int?,
+        listIcon: ListIconSpec?,
+        settings: WidgetSettings,
+        isPending: Boolean,
+        appWidgetId: String,
+        rowContext: RowContext,
+        openInCompanion: Boolean,
+        candidatesJson: String
+    ) {
+        val context = LocalContext.current
         val task = ParsedTask.from(entityId, listName, item, rowContext.zone)
         val itemColor = HexColor.parse(task.color)
-        val vertPad = settings.itemHeight.rowVerticalPaddingDp.dp
-        val hzPad = if (settings.compactMode) 6.dp else 12.dp
+        val vertPad = settings.itemHeight.rowVerticalPaddingDp.dp + (if (settings.compactMode) 0.dp else 2.dp)
+        val checkboxBox = if (settings.compactMode) 32.dp else 36.dp
+        val checkboxIcon = if (settings.compactMode) 20.dp else 22.dp
         val overdueModifier = if (item.isOverdue) {
             GlanceModifier.background(color = Color(0x18D32F2F))
         } else GlanceModifier
@@ -547,90 +555,106 @@ class TodoWidget : GlanceAppWidget() {
                 ViewItemAction.PARAM_SUPPORTED_FEATURES to (supportedFeatures ?: 0).toString(),
                 ViewItemAction.PARAM_ITEM_UID to item.uid,
                 ViewItemAction.PARAM_ITEM_JSON to Gson().toJson(item),
-                ViewItemAction.PARAM_WIDGET_ID to appWidgetId
+                ViewItemAction.PARAM_WIDGET_ID to appWidgetId,
+                ViewItemAction.PARAM_CANDIDATE_LISTS to candidatesJson
             )
         )
 
-        val startPad = if (hzPad > 8.dp) (hzPad - 8.dp) else 2.dp
         val rowModifier = GlanceModifier
             .fillMaxWidth()
+            .cornerRadius(android.R.dimen.system_app_widget_inner_radius)
             .then(overdueModifier)
-            .padding(start = startPad, top = vertPad, end = hzPad, bottom = vertPad)
+            .padding(start = 4.dp, top = vertPad, end = 6.dp, bottom = vertPad)
             .let { if (!settings.checkboxOnly && !isPending) it.clickable(toggleAction) else it }
 
-        Row(
-            modifier = rowModifier,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = GlanceModifier
-                    .size(40.dp)
-                    .let { if (settings.checkboxOnly && !isPending) it.clickable(toggleAction) else it },
-                contentAlignment = Alignment.Center
+        // The outer box leaves a hairline gap so tinted (overdue) rows keep their rounded shape.
+        Box(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
+            Row(
+                modifier = rowModifier,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    provider = ImageProvider(
-                        when {
-                            isPending -> R.drawable.ic_widget_refresh
-                            item.isCompleted -> R.drawable.ic_widget_checked
-                            else -> R.drawable.ic_widget_unchecked
-                        }
-                    ),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(if (isPending) 18.dp else 20.dp),
-                    colorFilter = ColorFilter.tint(
-                        when {
-                            isPending -> GlanceTheme.colors.onSurfaceVariant
-                            item.isCompleted -> GlanceTheme.colors.outline
-                            itemColor != null -> ColorProvider(Color(itemColor))
-                            else -> GlanceTheme.colors.primary
-                        }
-                    )
-                )
-            }
-            Column(modifier = GlanceModifier.defaultWeight()
-                .let { if (settings.checkboxOnly && !isPending) it.clickable(viewAction) else it }
-            ) {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = item.summary,
-                        style = TextStyle(
-                            fontSize = settings.fontSize.itemSp.sp,
-                            color = if (item.isCompleted) GlanceTheme.colors.outline
-                            else GlanceTheme.colors.onSurface,
-                            textDecoration = if (item.isCompleted) TextDecoration.LineThrough
-                            else TextDecoration.None
-                        ),
-                        maxLines = 1,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    if (item.due != null && !item.isCompleted) {
-                        val dueText = buildWidgetDueText(LocalContext.current, item)
-                        Spacer(GlanceModifier.width(6.dp))
-                        Text(
-                            text = dueText,
-                            style = TextStyle(
-                                fontSize = (settings.fontSize.itemSp - 2).sp,
-                                color = if (item.isOverdue) GlanceTheme.colors.error
-                                else GlanceTheme.colors.onSurfaceVariant
-                            ),
-                            maxLines = 1
-                        )
-                    }
+                if (listIcon != null) {
+                    ListIcon(listIcon, LIST_ICON_DP.dp, GlanceTheme.colors.onSurfaceVariant, settings.fontSize.itemSp - 3f)
+                    Spacer(GlanceModifier.width(2.dp))
                 }
-                if (!item.isCompleted) ChipLine(task, rowContext, settings)
-                if (!task.subtitle.isNullOrBlank() && !item.isCompleted) {
-                    Text(
-                        text = task.subtitle!!,
-                        style = TextStyle(
-                            fontSize = (settings.fontSize.itemSp - 2).sp,
-                            color = GlanceTheme.colors.onSurfaceVariant
+                Box(
+                    modifier = GlanceModifier
+                        .size(checkboxBox)
+                        .cornerRadius(checkboxBox / 2)
+                        .let { if (settings.checkboxOnly && !isPending) it.clickable(toggleAction) else it },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(
+                            when {
+                                isPending -> R.drawable.ic_widget_refresh
+                                item.isCompleted -> R.drawable.ic_widget_circle_checked
+                                else -> R.drawable.ic_widget_circle_unchecked
+                            }
                         ),
-                        maxLines = 1
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(if (isPending) checkboxIcon - 4.dp else checkboxIcon),
+                        colorFilter = ColorFilter.tint(
+                            when {
+                                isPending -> GlanceTheme.colors.onSurfaceVariant
+                                item.isCompleted -> GlanceTheme.colors.outline
+                                itemColor != null -> ColorProvider(Color(itemColor))
+                                else -> GlanceTheme.colors.primary
+                            }
+                        )
                     )
+                }
+                Spacer(GlanceModifier.width(6.dp))
+                Column(modifier = GlanceModifier.defaultWeight()
+                    .let { if (settings.checkboxOnly && !isPending) it.clickable(viewAction) else it }
+                ) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = item.summary,
+                            style = TextStyle(
+                                fontSize = settings.fontSize.itemSp.sp,
+                                color = if (item.isCompleted) GlanceTheme.colors.outline
+                                else GlanceTheme.colors.onSurface,
+                                textDecoration = if (item.isCompleted) TextDecoration.LineThrough
+                                else TextDecoration.None
+                            ),
+                            maxLines = 1,
+                            modifier = GlanceModifier.defaultWeight()
+                        )
+                        if (item.due != null && !item.isCompleted) {
+                            val dueText = buildWidgetDueText(context, item)
+                            Spacer(GlanceModifier.width(8.dp))
+                            Text(
+                                text = dueText,
+                                style = TextStyle(
+                                    fontSize = (settings.fontSize.itemSp - 3f).sp,
+                                    fontWeight = if (item.isOverdue) FontWeight.Medium else FontWeight.Normal,
+                                    color = if (item.isOverdue) GlanceTheme.colors.error
+                                    else GlanceTheme.colors.onSurfaceVariant
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (!item.isCompleted) ChipLine(task, rowContext, settings)
+                    if (settings.showDescription) {
+                        val notes = widgetDescriptionNotes(item.description)
+                        if (notes != null) {
+                            Text(
+                                text = notes,
+                                style = TextStyle(
+                                    fontSize = (settings.fontSize.itemSp - 3f).coerceAtLeast(10f).sp,
+                                    color = if (item.isCompleted) GlanceTheme.colors.outline
+                                    else GlanceTheme.colors.onSurfaceVariant
+                                ),
+                                maxLines = 2,
+                                modifier = GlanceModifier.padding(top = 1.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -692,18 +716,23 @@ class TodoWidget : GlanceAppWidget() {
         AgendaGroup.NO_DATE -> R.string.agenda_no_date
     }
 
+    /** Agenda group label (Overdue, Today, ...) in the Material small-label style. */
     @Composable
-    private fun SectionHeaderRow(label: String, settings: WidgetSettings) {
-        val hzPad = if (settings.compactMode) 6.dp else 12.dp
+    private fun SectionHeaderRow(label: String, isFirst: Boolean, settings: WidgetSettings) {
+        val topPad = when {
+            isFirst -> if (settings.compactMode) 2.dp else 4.dp
+            settings.compactMode -> 8.dp
+            else -> 12.dp
+        }
         Text(
             text = label,
             style = TextStyle(
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 fontSize = settings.fontSize.headerSp.sp,
                 color = GlanceTheme.colors.primary
             ),
             maxLines = 1,
-            modifier = GlanceModifier.fillMaxWidth().padding(start = hzPad, end = hzPad, top = 8.dp, bottom = 2.dp)
+            modifier = GlanceModifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = topPad, bottom = 4.dp)
         )
     }
 
@@ -791,8 +820,88 @@ class TodoWidget : GlanceAppWidget() {
                 fontSize = (settings.fontSize.itemSp - 2).sp,
                 color = GlanceTheme.colors.outline
             ),
-            modifier = GlanceModifier.padding(start = 36.dp, top = 0.dp, bottom = 0.dp)
+            modifier = GlanceModifier.padding(start = 10.dp, top = 6.dp, bottom = 6.dp)
         )
+    }
+
+    /** Null for ThemeMode.SYSTEM; otherwise the wallpaper's dynamic scheme for the forced mode. */
+    private fun forcedColorScheme(context: Context): ColorScheme? =
+        when (AppPreferencesManager.loadThemeMode(context)) {
+            ThemeMode.SYSTEM -> null
+            ThemeMode.LIGHT, ThemeMode.DARK ->
+                if (AppPreferencesManager.isDarkTheme(context)) dynamicDarkColorScheme(context)
+                else dynamicLightColorScheme(context)
+        }
+
+    /** The surface color, with the widget's background opacity applied when it is below 100%. */
+    @Composable
+    private fun widgetBackground(context: Context, settings: WidgetSettings, forced: ColorScheme?): ColorProvider {
+        val alpha = settings.backgroundOpacity.coerceIn(0f, 1f)
+        if (alpha >= 1f) return GlanceTheme.colors.surface
+        return if (forced != null) {
+            ColorProvider(forced.surface.copy(alpha = alpha))
+        } else {
+            DayNightColorProvider(
+                day = dynamicLightColorScheme(context).surface.copy(alpha = alpha),
+                night = dynamicDarkColorScheme(context).surface.copy(alpha = alpha)
+            )
+        }
+    }
+
+    /**
+     * The icon of [list] as the widget draws it, or null when icons are off or disabled for that list.
+     * Uses the icon resolved at refresh, falling back to the local override chain like the list header always did.
+     */
+    private fun resolveListIcon(context: Context, settings: WidgetSettings, list: WidgetListData, sizePx: Int): ListIconSpec? {
+        if (!settings.showListIcons) return null
+        val fromList = if (list.iconType != null && list.iconValue != null) list.iconType to list.iconValue else null
+        val (type, value) = fromList
+            ?: ListIconManager.resolveIcon(context, TokenManager.scopedKey(settings.accountId, list.entityId))
+                ?.let { it.type.name.lowercase() to it.value }
+            ?: return null
+        return when (type) {
+            "emoji" -> ListIconSpec.Emoji(value)
+            "image" -> ListIconManager.loadBitmap(value)?.let { ListIconSpec.Picture(it) }
+                ?: mdiListIcon(context, DEFAULT_LIST_MDI_ICON, sizePx)
+            else -> mdiListIcon(context, value, sizePx)
+        }
+    }
+
+    /** Renders an MDI icon as a white mask so the row can tint it for the theme; emoji when it cannot render. */
+    private fun mdiListIcon(context: Context, mdiIcon: String, sizePx: Int): ListIconSpec =
+        ListIconManager.renderMdiBitmap(context, mdiIcon, sizePx, android.graphics.Color.WHITE)
+            ?.let { ListIconSpec.Tinted(it) }
+            ?: ListIconSpec.Emoji(ListIconManager.mapMdiToEmoji(mdiIcon) ?: DEFAULT_LIST_EMOJI)
+
+    companion object {
+        private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+        /**
+         * Re-renders every widget instance, e.g. after the app's theme setting changes. Returns at once;
+         * the work runs in the background. Use [refreshAllNow] from a coroutine to wait for it.
+         */
+        fun refreshAll(context: Context) {
+            val appContext = context.applicationContext
+            refreshScope.launch { refreshAllNow(appContext) }
+        }
+
+        /** Suspending form of [refreshAll]. */
+        suspend fun refreshAllNow(context: Context) {
+            val manager = GlanceAppWidgetManager(context)
+            manager.getGlanceIds(TodoWidget::class.java).forEach { id ->
+                try {
+                    // A new stamp changes the state, so a running Glance session recomposes and rereads the theme.
+                    updateAppWidgetState(context, id) { prefs ->
+                        prefs[TodoWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis()
+                    }
+                    TodoWidget().publish(context, id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("HAdo", "Widget refresh failed", e)
+                }
+            }
+        }
     }
 }
 
@@ -807,10 +916,29 @@ data class RowContext(
 
 private const val NEUTRAL_CATEGORY = 0xFF8A8F98.toInt()
 
+/** Size of a list icon in a row and in a by-list header. */
+private const val LIST_ICON_DP = 18f
+private const val DEFAULT_LIST_MDI_ICON = "mdi:clipboard-list"
+private const val DEFAULT_LIST_EMOJI = "\uD83D\uDCCB" // clipboard
+
+/** How the widget draws a list's icon. */
+internal sealed class ListIconSpec {
+    /** Emoji, drawn as text in its own colors. */
+    data class Emoji(val text: String) : ListIconSpec()
+    /** Font or vector icon rendered as a white mask; tinted for the theme when drawn. */
+    class Tinted(val bitmap: Bitmap) : ListIconSpec()
+    /** A picture the user chose, drawn as is. */
+    class Picture(val bitmap: Bitmap) : ListIconSpec()
+}
+
+/** The notes shown under an item's title: the description without its header block, or null when blank. */
+internal fun widgetDescriptionNotes(description: String?): String? =
+    AlmondiaMeta.parse(description).notes.trim().takeIf { it.isNotEmpty() }
+
 sealed class WidgetRow {
     abstract val stableId: Long
 
-    data class Header(val entityId: String, val name: String, val iconType: String?, val iconValue: String?, val supportedFeatures: Int?, val isFirstHeader: Boolean) : WidgetRow() {
+    data class Header(val entityId: String, val name: String, val supportedFeatures: Int?, val isFirstHeader: Boolean) : WidgetRow() {
         override val stableId: Long get() = entityId.hashCode().toLong()
     }
 
@@ -818,16 +946,12 @@ sealed class WidgetRow {
         override val stableId: Long get() = item.uid.hashCode().toLong()
     }
 
-    data class SectionHeader(val group: AgendaGroup, val label: String) : WidgetRow() {
+    data class SectionHeader(val group: AgendaGroup, val label: String, val isFirst: Boolean = false) : WidgetRow() {
         override val stableId: Long get() = ("section_" + group.name).hashCode().toLong()
     }
 
     data class EmptyHint(val entityId: String) : WidgetRow() {
         override val stableId: Long get() = (entityId + "_empty").hashCode().toLong()
-    }
-
-    data class AddRow(val entityId: String) : WidgetRow() {
-        override val stableId: Long get() = (entityId + "_add").hashCode().toLong()
     }
 }
 
@@ -837,6 +961,8 @@ object TodoWidgetKeys {
     val SETTINGS_JSON_KEY = stringPreferencesKey("widget_settings_json")
     val APP_WIDGET_ID_KEY = stringPreferencesKey("widget_app_widget_id")
     val SERVER_REMOVED_KEY = booleanPreferencesKey("widget_server_removed")
+    /** Bumped by TodoWidget.refreshAll so a running session recomposes (theme changes live outside the state). */
+    val RENDER_STAMP_KEY = longPreferencesKey("widget_render_stamp")
 }
 
 fun pendingToggleKey(entityId: String, itemUid: String): String = "$entityId|$itemUid"

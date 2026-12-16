@@ -15,6 +15,7 @@ import com.baer.hado.data.model.TodoItem
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.TodoItemStatus
 import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -257,21 +258,19 @@ class ViewItemAction : ActionCallback {
         parameters: ActionParameters
     ) {
         val entityId = parameters[PARAM_ENTITY_ID] ?: return
-        val supportedFeatures = parameters[PARAM_SUPPORTED_FEATURES]?.toIntOrNull() ?: 0
         val itemJson = parameters[PARAM_ITEM_JSON] ?: return
-        val appWidgetId = parameters[PARAM_WIDGET_ID]?.toIntOrNull()
-            ?.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-
-        // Float only the detail dialog over the home screen (translucent activity),
-        // rather than opening the full list editor in the app.
-        val intent = Intent(context, ItemDetailActivity::class.java).apply {
-            putExtra("entity_id", entityId)
-            putExtra("supported_features", supportedFeatures)
-            putExtra("item_json", itemJson)
-            putExtra("app_widget_id", appWidgetId ?: AppWidgetManager.INVALID_APPWIDGET_ID)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        }
-        context.startActivity(intent)
+        context.startActivity(
+            itemEditorIntent(
+                context = context,
+                mode = ItemEditorExtras.MODE_EDIT,
+                entityId = entityId,
+                listName = parameters[PARAM_LIST_NAME] ?: "",
+                supportedFeatures = parameters[PARAM_SUPPORTED_FEATURES]?.toIntOrNull() ?: 0,
+                itemJson = itemJson,
+                appWidgetId = parameters[PARAM_WIDGET_ID]?.toIntOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID,
+                candidateListsJson = parameters[PARAM_CANDIDATE_LISTS] ?: "[]"
+            )
+        )
     }
 
     companion object {
@@ -281,5 +280,89 @@ class ViewItemAction : ActionCallback {
         val PARAM_ITEM_UID = ActionParameters.Key<String>("view_item_uid")
         val PARAM_ITEM_JSON = ActionParameters.Key<String>("view_item_json")
         val PARAM_WIDGET_ID = ActionParameters.Key<String>("view_widget_id")
+        val PARAM_CANDIDATE_LISTS = ActionParameters.Key<String>("view_candidate_lists")
     }
+}
+
+/** The header's fixed +: opens the item editor in add mode. An empty entity id means no default list. */
+class AddInEditorAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters
+    ) {
+        // Brief delay so the button's press state is visible before the editor covers the widget.
+        delay(80)
+        context.startActivity(
+            itemEditorIntent(
+                context = context,
+                mode = ItemEditorExtras.MODE_ADD,
+                entityId = parameters[PARAM_ENTITY_ID]?.takeIf { it.isNotEmpty() },
+                listName = parameters[PARAM_LIST_NAME] ?: "",
+                supportedFeatures = parameters[PARAM_SUPPORTED_FEATURES]?.toIntOrNull() ?: 0,
+                itemJson = null,
+                appWidgetId = parameters[PARAM_WIDGET_ID]?.toIntOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID,
+                candidateListsJson = parameters[PARAM_CANDIDATE_LISTS] ?: "[]"
+            )
+        )
+    }
+
+    companion object {
+        val PARAM_ENTITY_ID = ActionParameters.Key<String>("editor_add_entity_id")
+        val PARAM_LIST_NAME = ActionParameters.Key<String>("editor_add_list_name")
+        val PARAM_SUPPORTED_FEATURES = ActionParameters.Key<String>("editor_add_supported_features")
+        val PARAM_WIDGET_ID = ActionParameters.Key<String>("editor_add_widget_id")
+        val PARAM_CANDIDATE_LISTS = ActionParameters.Key<String>("editor_add_candidate_lists")
+    }
+}
+
+/** Intent extras of [ItemEditorActivity] (see itemEditorIntent). */
+object ItemEditorExtras {
+    const val MODE = "mode"
+    const val MODE_EDIT = "edit"
+    const val MODE_ADD = "add"
+    const val ENTITY_ID = "entity_id"
+    const val LIST_NAME = "list_name"
+    const val SUPPORTED_FEATURES = "supported_features"
+    const val ITEM_JSON = "item_json"
+    const val APP_WIDGET_ID = "app_widget_id"
+    const val CANDIDATE_LISTS = "candidate_lists"
+}
+
+/** One list the editor may offer in its list picker; serialized into the candidate_lists extra. */
+data class EditorListCandidate(
+    @SerializedName("entity_id") val entityId: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("supported_features") val supportedFeatures: Int
+) {
+    companion object {
+        /** JSON array of the lists a widget shows, in its display order. */
+        fun toJson(lists: List<WidgetListData>): String =
+            Gson().toJson(lists.map { EditorListCandidate(it.entityId, it.name, it.supportedFeatures ?: 0) })
+    }
+}
+
+/**
+ * The one place that builds the intent for the structured item editor.
+ * [mode] is [ItemEditorExtras.MODE_EDIT] (with [itemJson], the item's list as [entityId]) or
+ * [ItemEditorExtras.MODE_ADD] ([entityId] is the default list, or null when the widget shows none).
+ */
+fun itemEditorIntent(
+    context: Context,
+    mode: String,
+    entityId: String?,
+    listName: String,
+    supportedFeatures: Int,
+    itemJson: String?,
+    appWidgetId: Int,
+    candidateListsJson: String
+): Intent = Intent(context, ItemEditorActivity::class.java).apply {
+    putExtra(ItemEditorExtras.MODE, mode)
+    putExtra(ItemEditorExtras.ENTITY_ID, entityId)
+    putExtra(ItemEditorExtras.LIST_NAME, listName)
+    putExtra(ItemEditorExtras.SUPPORTED_FEATURES, supportedFeatures)
+    if (itemJson != null) putExtra(ItemEditorExtras.ITEM_JSON, itemJson)
+    putExtra(ItemEditorExtras.APP_WIDGET_ID, appWidgetId)
+    putExtra(ItemEditorExtras.CANDIDATE_LISTS, candidateListsJson)
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
 }
