@@ -248,6 +248,13 @@ class ScreenshotTest {
         listsOverride = largeLists()
     )
 
+    /** Three times that, about 350 items: how much room is left before a widget update gets too large. */
+    @Test
+    fun t44_widgetVeryLargeListsLight() = widgetShot(
+        "44_widget_very_large_lists_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA,
+        listsOverride = largeLists(scale = 3)
+    )
+
     @Test
     fun t24_widgetSettingsLight() = widgetSettingsShot("24_widget_settings_light", ThemeMode.LIGHT, scrolls = 0)
 
@@ -496,7 +503,7 @@ class ScreenshotTest {
      * Lists shaped like a busy real setup: 11 lists, about 115 open items, most with a due date, long notes
      * on some, every fifth high priority. Built in memory; the widget only reads its state.
      */
-    private fun largeLists(): List<WidgetListData> {
+    private fun largeLists(scale: Int = 1): List<WidgetListData> {
         val today = LocalDate.now()
         val note = ("Tell Claude when you are at your desk. Claude opens the page in its browser and sends the " +
             "sign-in card, then finishes the remaining steps and writes the result into the docs. ").repeat(8)
@@ -507,7 +514,7 @@ class ScreenshotTest {
         var n = 0
         return shape.map { (listName, count) ->
             val slug = listName.lowercase().replace(' ', '_')
-            val items = (1..count).map { i ->
+            val items = (1..count * scale).map { i ->
                 n++
                 val first = n == 1
                 val priority = if (first || n % 5 == 0) "High" else if (n % 7 == 0) "Low" else "Medium"

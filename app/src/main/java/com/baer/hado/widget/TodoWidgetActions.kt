@@ -6,9 +6,12 @@ import android.content.Intent
 import android.util.Log
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.baer.hado.almondia.TaskCompletion
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.model.TodoItem
@@ -251,6 +254,18 @@ class RefreshAction : ActionCallback {
     }
 }
 
+/**
+ * What a row hands to [ViewItemAction]: only which item it is. Every row of the widget travels to the launcher
+ * in one update with a hard size limit (about 1 MB), so the item's text and the list picker's choices are
+ * looked up in the widget's state when the row is tapped instead of being copied into every row.
+ */
+internal fun viewItemParameters(entityId: String, itemUid: String, appWidgetId: String): ActionParameters =
+    actionParametersOf(
+        ViewItemAction.PARAM_ENTITY_ID to entityId,
+        ViewItemAction.PARAM_ITEM_UID to itemUid,
+        ViewItemAction.PARAM_WIDGET_ID to appWidgetId
+    )
+
 class ViewItemAction : ActionCallback {
     override suspend fun onAction(
         context: Context,
@@ -258,28 +273,52 @@ class ViewItemAction : ActionCallback {
         parameters: ActionParameters
     ) {
         val entityId = parameters[PARAM_ENTITY_ID] ?: return
-        val itemJson = parameters[PARAM_ITEM_JSON] ?: return
+        val prefs = try {
+            getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
+        } catch (e: Exception) {
+            Log.w("HAdo", "ViewItemAction: widget state not readable", e)
+            null
+        }
+        val allLists = WidgetLists.parse(prefs?.get(TodoWidgetKeys.ALL_LISTS_KEY))
+        val found = parameters[PARAM_ITEM_UID]?.let { WidgetLists.find(allLists, entityId, it) }
+        // Rows drawn by an older version still carry the item itself.
+        val itemJson = found?.let { Gson().toJson(it.second) } ?: parameters[PARAM_ITEM_JSON]
+        if (itemJson == null) {
+            Log.w("HAdo", "ViewItemAction: item is no longer in the widget's state")
+            return
+        }
+        val settings = try {
+            WidgetSettingsManager.parseJson(prefs?.get(TodoWidgetKeys.SETTINGS_JSON_KEY))
+        } catch (_: Exception) {
+            WidgetSettings()
+        }
+        val shown = WidgetLists.shown(allLists, settings)
         context.startActivity(
             itemEditorIntent(
                 context = context,
                 mode = ItemEditorExtras.MODE_EDIT,
                 entityId = entityId,
-                listName = parameters[PARAM_LIST_NAME] ?: "",
-                supportedFeatures = parameters[PARAM_SUPPORTED_FEATURES]?.toIntOrNull() ?: 0,
+                listName = found?.first?.name ?: parameters[PARAM_LIST_NAME] ?: "",
+                supportedFeatures = found?.first?.supportedFeatures
+                    ?: parameters[PARAM_SUPPORTED_FEATURES]?.toIntOrNull() ?: 0,
                 itemJson = itemJson,
-                appWidgetId = parameters[PARAM_WIDGET_ID]?.toIntOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID,
-                candidateListsJson = parameters[PARAM_CANDIDATE_LISTS] ?: "[]"
+                appWidgetId = parameters[PARAM_WIDGET_ID]?.toIntOrNull()
+                    ?: prefs?.get(TodoWidgetKeys.APP_WIDGET_ID_KEY)?.toIntOrNull()
+                    ?: AppWidgetManager.INVALID_APPWIDGET_ID,
+                candidateListsJson = if (shown.isNotEmpty()) EditorListCandidate.toJson(shown)
+                else parameters[PARAM_CANDIDATE_LISTS] ?: "[]"
             )
         )
     }
 
     companion object {
         val PARAM_ENTITY_ID = ActionParameters.Key<String>("view_entity_id")
+        val PARAM_ITEM_UID = ActionParameters.Key<String>("view_item_uid")
+        val PARAM_WIDGET_ID = ActionParameters.Key<String>("view_widget_id")
+        // Only read, for rows drawn before 1.5.3; no longer written.
         val PARAM_LIST_NAME = ActionParameters.Key<String>("view_list_name")
         val PARAM_SUPPORTED_FEATURES = ActionParameters.Key<String>("view_supported_features")
-        val PARAM_ITEM_UID = ActionParameters.Key<String>("view_item_uid")
         val PARAM_ITEM_JSON = ActionParameters.Key<String>("view_item_json")
-        val PARAM_WIDGET_ID = ActionParameters.Key<String>("view_widget_id")
         val PARAM_CANDIDATE_LISTS = ActionParameters.Key<String>("view_candidate_lists")
     }
 }

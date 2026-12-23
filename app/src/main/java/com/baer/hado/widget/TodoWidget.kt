@@ -150,12 +150,7 @@ class TodoWidget : GlanceAppWidget() {
         val appWidgetId = prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] ?: ""
         val context = LocalContext.current
 
-        val allLists = try {
-            val type = object : TypeToken<List<WidgetListData>>() {}.type
-            Gson().fromJson<List<WidgetListData>>(listsJson, type)
-        } catch (_: Exception) {
-            emptyList()
-        }
+        val allLists = WidgetLists.parse(listsJson)
 
         val stateSettings = try {
             WidgetSettingsManager.parseJson(settingsJson)
@@ -176,22 +171,11 @@ class TodoWidget : GlanceAppWidget() {
         }
 
         // Apply display filters
-        val lists = allLists.let { raw ->
-            val selectedLists = if (settings.selectedListIds.isNotEmpty()) {
-                raw.filter { it.entityId in settings.selectedListIds }
-            } else {
-                raw
-            }
-            val orderedLists = if (settings.listOrder.isNotEmpty()) {
-                val orderMap = settings.listOrder.withIndex().associate { (i, id) -> id to i }
-                selectedLists.sortedBy { orderMap[it.entityId] ?: Int.MAX_VALUE }
-            } else {
-                selectedLists
-            }
+        val lists = WidgetLists.shown(allLists, settings).let { shown ->
             if (!settings.showCompleted) {
-                orderedLists.map { list -> list.copy(items = list.items.filter { !it.isCompleted }) }
+                shown.map { list -> list.copy(items = list.items.filter { !it.isCompleted }) }
             } else {
-                orderedLists
+                shown
             }
         }
 
@@ -330,8 +314,7 @@ class TodoWidget : GlanceAppWidget() {
                                 isPending = pendingToggleIds.contains(pendingToggleKey(row.entityId, row.item.uid)),
                                 appWidgetId = appWidgetId,
                                 rowContext = rowContext,
-                                openInCompanion = openInCompanion,
-                                candidatesJson = candidatesJson
+                                openInCompanion = openInCompanion
                             )
                             is WidgetRow.SectionHeader -> SectionHeaderRow(row.label, row.isFirst, settings)
                             is WidgetRow.EmptyHint -> EmptyHintRow(settings, if (rowContext.agenda) R.string.widget_agenda_empty else R.string.widget_all_done)
@@ -591,8 +574,7 @@ class TodoWidget : GlanceAppWidget() {
         isPending: Boolean,
         appWidgetId: String,
         rowContext: RowContext,
-        openInCompanion: Boolean,
-        candidatesJson: String
+        openInCompanion: Boolean
     ) {
         val context = LocalContext.current
         val task = ParsedTask.from(entityId, listName, item, rowContext.zone)
@@ -617,17 +599,7 @@ class TodoWidget : GlanceAppWidget() {
 
         val viewAction: Action = if (openInCompanion) {
             actionStartActivity(deepLinkIntent(DeepLinks.item(entityId, item.uid)))
-        } else actionRunCallback<ViewItemAction>(
-            actionParametersOf(
-                ViewItemAction.PARAM_ENTITY_ID to entityId,
-                ViewItemAction.PARAM_LIST_NAME to listName,
-                ViewItemAction.PARAM_SUPPORTED_FEATURES to (supportedFeatures ?: 0).toString(),
-                ViewItemAction.PARAM_ITEM_UID to item.uid,
-                ViewItemAction.PARAM_ITEM_JSON to Gson().toJson(item),
-                ViewItemAction.PARAM_WIDGET_ID to appWidgetId,
-                ViewItemAction.PARAM_CANDIDATE_LISTS to candidatesJson
-            )
-        )
+        } else actionRunCallback<ViewItemAction>(viewItemParameters(entityId, item.uid, appWidgetId))
 
         // The row's elements in the user's order (widget settings > Row elements).
         val showHigh = task.priority == TaskPriority.HIGH && !item.isCompleted

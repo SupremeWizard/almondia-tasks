@@ -5,6 +5,11 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.3-almond5.1] - 2026-12-23
+
+### Fixed
+- The widget showed "Can't show content" when its lists held about a hundred items or more. Each row carried a full copy of its item and of the list choices for every tappable part of the row, and 1.5.2 made three parts tappable, so one widget update grew past Android's size limit. A row now carries only the item's id; the item is looked up when it is tapped
+
 ## [1.5.2-almond5.1] - 2026-12-23
 
 ### Changed
