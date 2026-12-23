@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
@@ -39,9 +40,11 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.currentState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -106,13 +109,60 @@ class TodoWidget : GlanceAppWidget() {
         try {
             val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
             val manager = AppWidgetManager.getInstance(context)
-            manager.updateAppWidget(appWidgetId, compose(context, id, manager.getAppWidgetOptions(appWidgetId)))
+            val options = manager.getAppWidgetOptions(appWidgetId)
+            var views = compose(context, id, options)
+            // Safety net for the row budget: an update that still came out too large is redrawn with fewer rows
+            // before it is sent, and the lower limit is kept in the widget's state for Glance's own session.
+            var bytes = updateBytes(views)
+            var redraws = 0
+            while (bytes > RowBudget.SHRINK_ABOVE_BYTES && redraws < 3) {
+                val limit = RowBudget.shrunkLimit(lastItemRows, bytes) ?: break
+                Log.w("HAdo", "Widget update of $bytes bytes with $lastItemRows items is too large, limiting to $limit")
+                updateAppWidgetState(context, id) { prefs -> prefs[TodoWidgetKeys.ROW_LIMIT_KEY] = limit }
+                views = compose(context, id, options)
+                bytes = updateBytes(views)
+                redraws++
+            }
+            manager.updateAppWidget(appWidgetId, views)
+            if (redraws == 0) relaxRowLimit(context, id, bytes)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("HAdo", "Direct widget render failed", e)
         }
         update(context, id)
+    }
+
+    /**
+     * Lets a limit left by an earlier too-large update grow back, a fifth at a time, once updates are well
+     * under the target again (shorter lists, or a setting that makes rows smaller). Takes effect on the next draw.
+     */
+    private suspend fun relaxRowLimit(context: Context, id: GlanceId, bytes: Int) {
+        if (bytes <= 0 || bytes > RowBudget.TARGET_BYTES * 7 / 10) return
+        val learned = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[TodoWidgetKeys.ROW_LIMIT_KEY] ?: return
+        if (lastItemRows < learned) return
+        val raised = learned + maxOf(2, learned / 5)
+        updateAppWidgetState(context, id) { prefs ->
+            if (raised >= RowBudget.MAX_ITEMS) prefs.remove(TodoWidgetKeys.ROW_LIMIT_KEY)
+            else prefs[TodoWidgetKeys.ROW_LIMIT_KEY] = raised
+        }
+    }
+
+    /** Items drawn by this instance's last composition; read by [publish] right after compose(). */
+    @Volatile
+    private var lastItemRows = 0
+
+    /** Size in bytes of [views] as sent to the system, or 0 when it cannot be measured. */
+    private fun updateBytes(views: android.widget.RemoteViews): Int {
+        val parcel = android.os.Parcel.obtain()
+        return try {
+            views.writeToParcel(parcel, 0)
+            parcel.dataSize()
+        } catch (e: Exception) {
+            0
+        } finally {
+            parcel.recycle()
+        }
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -273,32 +323,48 @@ class TodoWidget : GlanceAppWidget() {
                     )
                 }
             } else {
+                // One update holds every row, and Android limits its size: draw what fits (see RowBudget).
+                val maxItems = RowBudget.maxItems(
+                    checkboxOnly = settings.checkboxOnly,
+                    showDescription = settings.showDescription,
+                    byList = !rowContext.agenda,
+                    groups = if (rowContext.agenda) agendaSections.size else listsForRows.size,
+                    learnedLimit = prefs[TodoWidgetKeys.ROW_LIMIT_KEY]
+                )
+                var itemRows = 0
                 val rows = mutableListOf<WidgetRow>()
                 if (rowContext.agenda) {
-                    agendaSections.forEachIndexed { index, section ->
+                    RowBudget.limitAgenda(agendaSections, maxItems).forEachIndexed { index, limited ->
+                        val section = limited.section
                         rows.add(WidgetRow.SectionHeader(section.group, context.getString(agendaLabel(section.group)), isFirst = index == 0))
                         section.tasks.forEach { task ->
                             val list = lists.first { it.entityId == task.entityId }
                             rows.add(WidgetRow.Item(task.entityId, task.item, list.name, list.supportedFeatures))
                         }
+                        itemRows += section.tasks.size
+                        if (limited.hidden > 0) rows.add(WidgetRow.More("section_" + section.group.name, limited.hidden))
                     }
                     if (agendaSections.isEmpty()) rows.add(WidgetRow.EmptyHint("agenda"))
-                } else listsForRows.forEachIndexed { index, list ->
-                    if (!hideListHeader) {
-                        rows.add(WidgetRow.Header(list.entityId, list.name, list.supportedFeatures, isFirstHeader = index == 0))
-                    }
-                    val activeItems = list.items.filter { !it.isCompleted }
-                    val completedItems = list.items.filter { it.isCompleted }
-                    if (activeItems.isEmpty() && completedItems.isEmpty()) {
-                        rows.add(WidgetRow.EmptyHint(list.entityId))
-                    }
-                    for (item in activeItems) {
-                        rows.add(WidgetRow.Item(list.entityId, item, list.name, list.supportedFeatures))
-                    }
-                    for (item in completedItems) {
-                        rows.add(WidgetRow.Item(list.entityId, item, list.name, list.supportedFeatures))
+                } else {
+                    val shares = RowBudget.fairShare(listsForRows.map { it.items.size }, maxItems)
+                    listsForRows.forEachIndexed { index, list ->
+                        if (!hideListHeader) {
+                            rows.add(WidgetRow.Header(list.entityId, list.name, list.supportedFeatures, isFirstHeader = index == 0))
+                        }
+                        if (list.items.isEmpty()) {
+                            rows.add(WidgetRow.EmptyHint(list.entityId))
+                        }
+                        // Open items first, then completed ones.
+                        val ordered = list.items.filter { !it.isCompleted } + list.items.filter { it.isCompleted }
+                        val shown = ordered.take(shares[index])
+                        for (item in shown) {
+                            rows.add(WidgetRow.Item(list.entityId, item, list.name, list.supportedFeatures))
+                        }
+                        itemRows += shown.size
+                        if (ordered.size > shown.size) rows.add(WidgetRow.More(list.entityId, ordered.size - shown.size))
                     }
                 }
+                lastItemRows = itemRows
 
                 LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                     items(rows, itemId = { it.stableId }) { row ->
@@ -317,6 +383,7 @@ class TodoWidget : GlanceAppWidget() {
                                 openInCompanion = openInCompanion
                             )
                             is WidgetRow.SectionHeader -> SectionHeaderRow(row.label, row.isFirst, settings)
+                            is WidgetRow.More -> MoreRow(row.count, settings)
                             is WidgetRow.EmptyHint -> EmptyHintRow(settings, if (rowContext.agenda) R.string.widget_agenda_empty else R.string.widget_all_done)
                         }
                     }
@@ -605,8 +672,8 @@ class TodoWidget : GlanceAppWidget() {
         val showHigh = task.priority == TaskPriority.HIGH && !item.isCompleted
         val hasDue = item.due != null && !item.isCompleted
         val elements = RowLayout.visible(settings.rowOrder, hasIcon = listIcon != null, showHigh = showHigh, hasDue = hasDue)
-        // With "checkbox only", everything but the checkbox and the icon opens the item.
-        val opensItem = settings.checkboxOnly && !isPending
+        // Each tappable part of a row adds about 2 KB to the widget update, so a row has at most two: the row
+        // itself (opens the item with "checkbox only", else toggles it) and, with "checkbox only", the checkbox.
 
         val rowModifier = GlanceModifier
             .fillMaxWidth()
@@ -618,7 +685,13 @@ class TodoWidget : GlanceAppWidget() {
                 end = RowLayout.edgePaddingDp(elements.lastOrNull()).dp,
                 bottom = vertPad
             )
-            .let { if (!settings.checkboxOnly && !isPending) it.clickable(toggleAction) else it }
+            .let {
+                when {
+                    isPending -> it
+                    settings.checkboxOnly -> it.clickable(viewAction)
+                    else -> it.clickable(toggleAction)
+                }
+            }
 
         // The outer box leaves a hairline gap so tinted (overdue) rows keep their rounded shape.
         Box(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
@@ -666,7 +739,6 @@ class TodoWidget : GlanceAppWidget() {
                             modifier = GlanceModifier
                                 .background(Color(0xFFD32F2F)).cornerRadius(8.dp)
                                 .padding(horizontal = 6.dp, vertical = 1.dp)
-                                .let { if (opensItem) it.clickable(viewAction) else it }
                         ) {
                             Text(
                                 text = context.getString(R.string.priority_high),
@@ -678,12 +750,9 @@ class TodoWidget : GlanceAppWidget() {
                                 maxLines = 1
                             )
                         }
-                        WidgetSettings.RowElement.TITLE -> Column(
-                            modifier = GlanceModifier.defaultWeight()
-                                .let { if (opensItem) it.clickable(viewAction) else it }
-                        ) {
+                        WidgetSettings.RowElement.TITLE -> Column(modifier = GlanceModifier.defaultWeight()) {
                             Text(
-                                text = item.summary,
+                                text = item.summary.take(RowBudget.TITLE_CHARS),
                                 style = TextStyle(
                                     fontSize = settings.fontSize.itemSp.sp,
                                     color = if (item.isCompleted) GlanceTheme.colors.outline
@@ -699,7 +768,7 @@ class TodoWidget : GlanceAppWidget() {
                                 val notes = widgetDescriptionNotes(item.description)
                                 if (notes != null) {
                                     Text(
-                                        text = notes,
+                                        text = notes.take(RowBudget.NOTES_CHARS),
                                         style = TextStyle(
                                             fontSize = (settings.fontSize.itemSp - 3f).coerceAtLeast(10f).sp,
                                             color = if (item.isCompleted) GlanceTheme.colors.outline
@@ -719,8 +788,7 @@ class TodoWidget : GlanceAppWidget() {
                                 color = if (item.isOverdue) GlanceTheme.colors.error
                                 else GlanceTheme.colors.onSurfaceVariant
                             ),
-                            maxLines = 1,
-                            modifier = if (opensItem) GlanceModifier.clickable(viewAction) else GlanceModifier
+                            maxLines = 1
                         )
                     }
                 }
@@ -862,6 +930,24 @@ class TodoWidget : GlanceAppWidget() {
         }
     }
 
+    /** Ends a group that was cut to fit the update: how many more items there are; opens the app. */
+    @Composable
+    private fun MoreRow(count: Int, settings: WidgetSettings) {
+        Text(
+            text = LocalContext.current.getString(R.string.widget_more_in_app, count),
+            style = TextStyle(
+                fontWeight = FontWeight.Medium,
+                fontSize = (settings.fontSize.itemSp - 3f).sp,
+                color = GlanceTheme.colors.primary
+            ),
+            maxLines = 1,
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .clickable(actionRunCallback<OpenAppAction>())
+                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+        )
+    }
+
     @Composable
     private fun EmptyHintRow(settings: WidgetSettings, @StringRes textRes: Int = R.string.widget_all_done) {
         Text(
@@ -997,6 +1083,11 @@ sealed class WidgetRow {
         override val stableId: Long get() = ("section_" + group.name).hashCode().toLong()
     }
 
+    /** "+N more in the app" under a group that was cut; [key] is the list's entity id or the agenda group. */
+    data class More(val key: String, val count: Int) : WidgetRow() {
+        override val stableId: Long get() = (key + "_more").hashCode().toLong()
+    }
+
     data class EmptyHint(val entityId: String) : WidgetRow() {
         override val stableId: Long get() = (entityId + "_empty").hashCode().toLong()
     }
@@ -1010,6 +1101,8 @@ object TodoWidgetKeys {
     val SERVER_REMOVED_KEY = booleanPreferencesKey("widget_server_removed")
     /** Bumped by TodoWidget.refreshAll so a running session recomposes (theme changes live outside the state). */
     val RENDER_STAMP_KEY = longPreferencesKey("widget_render_stamp")
+    /** Item limit left behind by an update that came out too large (see TodoWidget.publish); absent normally. */
+    val ROW_LIMIT_KEY = intPreferencesKey("widget_row_limit")
 }
 
 fun pendingToggleKey(entityId: String, itemUid: String): String = "$entityId|$itemUid"

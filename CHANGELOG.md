@@ -8,7 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.5.3-almond5.1] - 2026-12-23
 
 ### Fixed
-- The widget showed "Can't show content" when its lists held about a hundred items or more. Each row carried a full copy of its item and of the list choices for every tappable part of the row, and 1.5.2 made three parts tappable, so one widget update grew past Android's size limit. A row now carries only the item's id; the item is looked up when it is tapped
+- The widget showed "Can't show content" when its lists held about a hundred items or more. Android sends every row of a widget in one message of limited size, and each row carried a full copy of its item and of the list choices for every tappable part; 1.5.2 made three parts of a row tappable, so the message grew past the limit
+
+### Changed
+- A row carries only the item's id; the item is looked up when it is tapped
+- With "checkbox only", the whole row opens the item and the checkbox completes it, instead of separate tap targets on the title, the High label and the due date
+- The widget draws as many items as fit in one update (about 40 with "checkbox only", about 55 without, fewer with notes shown). The Agenda keeps what is due soonest plus a share of undated items; By list gives every list a fair share. A group that was cut ends with "+N more in the app", which opens the app. The counters in the header still count everything
+- A safety net measures each update before it is sent and redraws with fewer rows if it is still too large
 
 ## [1.5.2-almond5.1] - 2026-12-23
 

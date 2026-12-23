@@ -256,6 +256,69 @@ class ScreenshotTest {
     )
 
     /**
+     * The safety net: with the size model switched off (150 items allowed), publish() has to notice the
+     * oversized update itself, redraw with fewer rows and remember the limit.
+     */
+    @Test
+    fun t46_oversizedUpdateIsRedrawnSmaller() = safely("46_safety_net") {
+        com.baer.hado.widget.RowBudget.modelItemsForTests = 150
+        try {
+            widgetShot(
+                "46_widget_safety_net_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA,
+                listsOverride = largeLists(),
+                afterCapture = {
+                    val id = boundWidgetId
+                    val limit = if (id == null) null else runBlocking {
+                        val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(id)
+                        androidx.glance.appwidget.state.getAppWidgetState(
+                            context, androidx.glance.state.PreferencesGlanceStateDefinition, glanceId
+                        )[TodoWidgetKeys.ROW_LIMIT_KEY]
+                    }
+                    Log.i(TAG, "safety net: remembered limit=$limit " + if (limit != null && limit in 10..149) "PASS" else "FAIL")
+                }
+            )
+        } finally {
+            com.baer.hado.widget.RowBudget.modelItemsForTests = null
+        }
+    }
+
+    /**
+     * Taps the checkbox of the ladder item on the widget. It has to complete the item and must not open the
+     * editor, although the whole row is tappable around it.
+     */
+    @Test
+    fun t48_checkboxTapCompletesWithoutOpeningTheItem() = widgetShot(
+        "48_widget_before_checkbox_tap_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA,
+        afterCapture = {
+            val store = LocalTodoStore(context)
+            val home = store.getLists().first { it.attributes.friendlyName == HOME_LIST }.entityId
+            fun ladder() = store.getItems(home).first { it.summary == LADDER_SUMMARY }
+            val title = device.wait(Until.findObject(By.text(LADDER_SUMMARY)), 4000)
+            if (title == null) {
+                Log.i(TAG, "checkbox tap: ladder row not on screen FAIL")
+            } else {
+                val density = context.resources.displayMetrics.density
+                val widgetLeft = (device.displayWidth - (WIDGET_WIDTH_DP * density).toInt()) / 2
+                // Checkbox first (default order): 14 dp widget padding, then the middle of its 36 dp box.
+                val x = widgetLeft + ((14 + 18) * density).toInt()
+                val before = ladder().isCompleted
+                device.click(x, title.visibleCenter.y)
+                Thread.sleep(3500)
+                val after = ladder().isCompleted
+                val editorOpen = device.hasObject(By.textContains("Bring the ladder back from the garage"))
+                settle()
+                capture("49_widget_after_checkbox_tap_light")
+                Log.i(
+                    TAG,
+                    "checkbox tap: completed $before -> $after, editor opened=$editorOpen " +
+                        if (!before && after && !editorOpen) "PASS" else "FAIL"
+                )
+                store.updateItemStatus(home, ladder().uid, completed = false)
+            }
+        }
+    )
+
+    /**
      * Not a screenshot: logs how many bytes one widget update takes for different item counts and settings.
      * Android delivers an update to the launcher in one message of at most about 500 KB.
      */
@@ -272,12 +335,22 @@ class ScreenshotTest {
             "agenda_compact" to base.copy(compactMode = true)
         )
         val all = largeLists(scale = 3)
+        val limit = com.baer.hado.widget.RowBudget.SHRINK_ABOVE_BYTES
         for ((label, settings) in cases) {
             for (count in listOf(0, 20, 60, 117, 351)) {
-                if (label != "agenda" && count != 117) continue
                 val bytes = updateSize(settings, takeItems(all, count))
-                Log.i(TAG, "update size $label items=$count: $bytes bytes")
+                Log.i(TAG, "update size $label items=$count: $bytes bytes " + if (bytes in 1..limit) "PASS" else "FAIL")
             }
+        }
+        // Without the item limit, to see what a row costs now.
+        com.baer.hado.widget.RowBudget.modelItemsForTests = 150
+        try {
+            for ((label, settings) in cases.take(4)) {
+                val bytes = updateSize(settings, takeItems(all, 117))
+                Log.i(TAG, "update size unlimited $label items=117: $bytes bytes")
+            }
+        } finally {
+            com.baer.hado.widget.RowBudget.modelItemsForTests = null
         }
     }
 
@@ -442,6 +515,7 @@ class ScreenshotTest {
         showTitle: Boolean = true,
         rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER,
         listsOverride: List<WidgetListData>? = null,
+        keepRowLimit: Boolean = false,
         afterCapture: (() -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
@@ -484,6 +558,7 @@ class ScreenshotTest {
                     prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] = idText
                     prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = false
                     prefs[TodoWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis()
+                    if (!keepRowLimit) prefs.remove(TodoWidgetKeys.ROW_LIMIT_KEY)
                 }
                 TodoWidget().publish(context, glanceId)
                 null
