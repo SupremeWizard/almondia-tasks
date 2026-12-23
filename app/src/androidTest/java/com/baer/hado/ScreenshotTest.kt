@@ -202,6 +202,12 @@ class ScreenshotTest {
         withActivity(intent) {
             settle()
             scrollToText(ROW_ORDER_RESET)
+            // Bring the first row back into view when Reset order ended up near the top of the screen.
+            var back = 0
+            while (device.wait(Until.hasObject(By.desc("Move Checkbox down")), 1500) != true && back < 6) {
+                swipeContent(down = false)
+                back++
+            }
             repeat(4) {
                 val down = device.wait(Until.findObject(By.desc("Move Checkbox down")), 4000)
                     ?: error("Move Checkbox down not found")
@@ -304,32 +310,37 @@ class ScreenshotTest {
     }
 
     /**
-     * Scrolls down in small, slow steps until [text] is on screen, then back up if it was passed. The
-     * accessibility tree can lag a step or two behind the screen, so each step waits for the text.
+     * Scrolls down in small steps until [text] is on screen, then back up if it was passed. Swipes stay in the
+     * middle of the screen: a swipe that starts at the bottom edge is the system's "go home" gesture. The
+     * accessibility tree can lag behind the screen, so each step waits for the text.
      */
     private fun scrollToText(text: String) {
         fun visible(): Boolean {
             device.waitForIdle(1500)
-            return device.wait(Until.hasObject(By.text(text)), 1500) == true
+            return device.wait(Until.hasObject(By.text(text)), 1200) == true
         }
-        for (direction in listOf(Direction.DOWN, Direction.UP)) {
+        for (down in listOf(true, false)) {
             var tries = 0
             while (tries < 24) {
                 if (visible()) {
-                    Log.i(TAG, "scrollToText($text): found after $tries steps $direction")
+                    Log.i(TAG, "scrollToText($text): found after $tries steps, down=$down")
                     return
                 }
-                val scrollable = device.findObject(By.scrollable(true)) ?: break
-                if (!scrollable.scroll(direction, 0.25f, 900)) {
-                    // Reached the end in this direction.
-                    if (visible()) return
-                    break
-                }
+                swipeContent(down)
                 tries++
             }
-            Log.i(TAG, "scrollToText($text): not found going $direction after $tries steps")
+            Log.i(TAG, "scrollToText($text): not found after $tries steps, down=$down")
         }
         error("\"$text\" not found after scrolling")
+    }
+
+    /** One short swipe in the middle of the screen; [down] moves the content toward its end. */
+    private fun swipeContent(down: Boolean) {
+        val x = device.displayWidth / 2
+        val from = (device.displayHeight * 0.66).toInt()
+        val to = (device.displayHeight * 0.46).toInt()
+        if (down) device.swipe(x, from, x, to, 80) else device.swipe(x, to, x, from, 80)
+        Thread.sleep(500)
     }
 
     /**
