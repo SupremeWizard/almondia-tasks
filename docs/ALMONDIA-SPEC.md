@@ -33,11 +33,12 @@ and category color, and checkboxes that complete items through the same logic as
 ## Features
 F1. **Meta parser** (`AlmondiaMeta.parse(description)` -> headers map in order + notes; `compose(headers, notes)`
     rebuilds byte-identical text when unchanged). Pure Kotlin, fully unit tested.
-F2. **Item row**: title; trailing due text (existing). Subtitle = first line of notes (never a header line).
-    Chip line (only when there is something to show): type icon (bell for Reminder, alarm clock for Alarm, repeat
-    icon when Repeat), priority (High: red "High" chip; Low: dimmed "Low"; Medium: nothing), assignee initials chip
-    when Assigned is not the widget's own person (e.g. "OJ" for person.ophir, "C" for claude), category dot in the
-    category color (agenda layout only). Item `Color` header tints the checkbox when set.
+F2. **Item row**: five elements in a per-widget order (widget settings > Row elements; default: checkbox, list
+    icon, red "High" label for high priority, title, trailing due text). Subtitle = first line of notes (never a
+    header line). Line under the title (only when there is something to show): type icon (bell for Reminder, alarm
+    clock for Alarm, repeat icon when Repeat), dimmed "Low" for low priority, assignee initials chip when Assigned
+    is not the widget's own person (e.g. "OJ" for person.ophir, "C" for claude). No category dot (removed in
+    1.5.2). Item `Color` header tints the checkbox when set.
 F3. **Agenda layout** (new per-widget setting `layout = BY_LIST | AGENDA`, default AGENDA for new widgets):
     one flat list of open items from the selected lists, grouped under Overdue, Today, Tomorrow, This week, Later,
     No date. Sort within: due ascending (date-only items sort as end of that day), then Priority High > Medium >
