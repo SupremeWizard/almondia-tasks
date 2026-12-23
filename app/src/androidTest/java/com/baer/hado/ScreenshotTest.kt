@@ -33,6 +33,8 @@ import com.baer.hado.data.local.AppPreferencesManager
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
+import com.baer.hado.data.model.TodoItem
+import com.baer.hado.data.model.TodoItemStatus
 import com.baer.hado.ui.MainActivity
 import com.baer.hado.widget.ItemEditorActivity
 import com.baer.hado.widget.ListIconManager
@@ -231,6 +233,21 @@ class ScreenshotTest {
         widgetShot("35_widget_after_settings_change_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA, rowOrder = saved)
     }
 
+    // --- A widget as full as a real household's: about 115 open items on 11 lists ---
+
+    @Test
+    fun t40_widgetLargeListsLight() = widgetShot(
+        "40_widget_large_lists_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA,
+        listsOverride = largeLists(),
+        afterCapture = { tapFirstLargeItem("41_editor_from_large_widget_light") }
+    )
+
+    @Test
+    fun t42_widgetLargeListsByListDark() = widgetShot(
+        "42_widget_large_lists_bylist_dark", ThemeMode.DARK, WidgetSettings.Layout.BY_LIST,
+        listsOverride = largeLists()
+    )
+
     @Test
     fun t24_widgetSettingsLight() = widgetSettingsShot("24_widget_settings_light", ThemeMode.LIGHT, scrolls = 0)
 
@@ -353,7 +370,9 @@ class ScreenshotTest {
         mode: ThemeMode,
         layout: WidgetSettings.Layout,
         showTitle: Boolean = true,
-        rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER
+        rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER,
+        listsOverride: List<WidgetListData>? = null,
+        afterCapture: (() -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val appWidgetId = boundWidgetId ?: if (bindAttempted) null else {
@@ -362,7 +381,7 @@ class ScreenshotTest {
         val settings = saveWidgetSettings(appWidgetId ?: FAKE_WIDGET_ID, layout, showTitle, rowOrder)
 
         val store = LocalTodoStore(context)
-        val lists = store.getLists().map { list ->
+        val lists = listsOverride ?: store.getLists().map { list ->
             val resolved = ListIconManager.resolveIcon(context, list.entityId)
             WidgetListData(
                 entityId = list.entityId,
@@ -446,8 +465,76 @@ class ScreenshotTest {
             capture(name)
             instrumentation.runOnMainSync {
                 val root = activity.findViewById<ViewGroup>(android.R.id.content)
-                Log.i(TAG, "$name view tree:\n" + dumpTree(root.getChildAt(root.childCount - 1), 0))
+                val tree = dumpTree(root.getChildAt(root.childCount - 1), 0)
+                Log.i(TAG, "$name view tree:\n" + tree)
+                // One line that says whether the widget drew its list or fell back to Glance's error view.
+                val rows = Regex("adapterCount=(\\d+)").find(tree)?.groupValues?.get(1)
+                val failed = tree.contains("Can't show content")
+                Log.i(TAG, "widget render $name: rows=$rows errorView=$failed " + if (rows != null && !failed) "PASS" else "FAIL")
             }
+            afterCapture?.invoke()
+        }
+    }
+
+    /** Taps the first item of [largeLists] on the widget and captures what opens (the item editor). */
+    private fun tapFirstLargeItem(name: String) {
+        val title = device.wait(Until.findObject(By.textStartsWith(LARGE_FIRST_TITLE)), 4000)
+        if (title == null) {
+            Log.i(TAG, "widget tap $name: title not on screen FAIL")
+            return
+        }
+        title.click()
+        val opened = device.wait(Until.hasObject(By.textContains(LARGE_FIRST_NOTE_MARK)), 8000) == true
+        settle()
+        capture(name)
+        Log.i(TAG, "widget tap $name: editor shows the tapped item's notes=$opened " + if (opened) "PASS" else "CHECK SCREENSHOT")
+        device.pressBack()
+        Thread.sleep(800)
+    }
+
+    /**
+     * Lists shaped like a busy real setup: 11 lists, about 115 open items, most with a due date, long notes
+     * on some, every fifth high priority. Built in memory; the widget only reads its state.
+     */
+    private fun largeLists(): List<WidgetListData> {
+        val today = LocalDate.now()
+        val note = ("Tell Claude when you are at your desk. Claude opens the page in its browser and sends the " +
+            "sign-in card, then finishes the remaining steps and writes the result into the docs. ").repeat(8)
+        val shape = listOf(
+            "Home" to 7, "Home Lab" to 21, "Personal" to 2, "Finance" to 8, "Microsoft" to 2, "People" to 28,
+            "Crystal parking" to 37, "Ski resorts" to 4, "People test" to 0, "Deliveries" to 3, "Shopping" to 5
+        )
+        var n = 0
+        return shape.map { (listName, count) ->
+            val slug = listName.lowercase().replace(' ', '_')
+            val items = (1..count).map { i ->
+                n++
+                val first = n == 1
+                val priority = if (first || n % 5 == 0) "High" else if (n % 7 == 0) "Low" else "Medium"
+                val type = when (n % 4) { 0 -> "Reminder"; 1 -> "Task"; 2 -> "Task"; else -> "Alarm" }
+                val noteChars = if (listName == "Home Lab") 650 else if (n % 3 == 0) 320 else 90
+                TodoItem(
+                    uid = "%08x-fbc6-11f1-b9c5-2ccf67bb3bd7".format(n),
+                    summary = if (first) "$LARGE_FIRST_TITLE filter" else "$listName item $i with a title long enough to be cut",
+                    status = TodoItemStatus.NEEDS_ACTION,
+                    description = "Priority: $priority\nAdded: ${today.minusDays(3)}\nAssigned: person.amit\nType: $type\n" +
+                        "Session: https://example.com/code/session_00000000000000000000000$n\n\n" +
+                        (if (first) "$LARGE_FIRST_NOTE_MARK " else "") + note.take(noteChars),
+                    // The first item is overdue so it leads the agenda; the rest spread over three months.
+                    due = if (first) today.minusDays(2).toString()
+                    else if (n % 9 == 0) null
+                    else if (n % 6 == 0) "${today.plusDays((n % 40).toLong())}T15:30:00"
+                    else today.plusDays((n % 90).toLong()).toString()
+                )
+            }
+            WidgetListData(
+                entityId = "todo.$slug",
+                name = listName,
+                items = items,
+                iconType = "mdi",
+                iconValue = "mdi:clipboard-list",
+                supportedFeatures = LocalTodoStore.ALL_FEATURES
+            )
         }
     }
 
@@ -640,6 +727,8 @@ class ScreenshotTest {
         private const val LAB_LIST = "Home Lab"
         private const val LADDER_SUMMARY = "Bring the ladder back"
         private const val ROW_ORDER_RESET = "Reset order"
+        private const val LARGE_FIRST_TITLE = "Replace the furnace"
+        private const val LARGE_FIRST_NOTE_MARK = "Filter size 20x25x4."
 
         private var widgetHost: AppWidgetHost? = null
         private var boundWidgetId: Int? = null

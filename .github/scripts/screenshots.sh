@@ -33,6 +33,11 @@ echo "===== screenshot errors ====="
 for f in shots/*.error.txt; do [ -f "$f" ] && { echo "--- $f"; head -40 "$f"; }; done
 echo "===== A5Shots logcat ====="
 grep -E "A5Shots|AndroidRuntime|FATAL|AppWidget" shots/logcat.txt | grep -v "A5Shots : [0-9][0-9]_\|won.t be persisted" | head -400
+echo "===== widget render and tap checks ====="
+grep -E "widget render |widget tap " shots/logcat.txt || echo "no widget render lines"
+echo "===== widget update errors ====="
+grep -E "TransactionTooLarge|Direct widget render failed|Error in Glance App Widget|exceeds maximum bitmap|FAILED BINDER" shots/logcat.txt | head -40 || true
+grep -A 12 -E "Direct widget render failed|Error in Glance App Widget" shots/logcat.txt | head -80 || true
 echo "===== row order end-to-end ====="
 grep "rowOrder e2e" shots/logcat.txt || echo "rowOrder e2e line not found"
 echo "===== crash buffer ====="
