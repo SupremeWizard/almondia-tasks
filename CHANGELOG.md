@@ -5,6 +5,18 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.2-almond5.1] - 2026-12-23
+
+### Changed
+- Widget rows start with the checkbox, then the list's icon, then the High label, then the title; the due date stays on the right
+- The High label moved from the line under the title into the row itself, right after the list's icon
+
+### Added
+- Widget setting Row elements: put the checkbox, category icon, High label, title and due date in any order, with arrows or by dragging. A sample row shows the result, and Reset order brings back the default
+
+### Removed
+- The gray category dot under each title in the Agenda layout
+
 ## [1.5.1-almond5.1] - 2026-12-16
 
 ### Added

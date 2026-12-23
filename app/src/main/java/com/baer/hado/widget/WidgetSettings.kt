@@ -31,6 +31,7 @@ data class WidgetSettings(
     val hideSingleListName: Boolean = false, // only applies when exactly one list is shown
     val showWidgetMic: Boolean = false,
     val showDescription: Boolean = false, // show each item's notes (not the header block) under its title
+    val rowOrder: List<RowElement> = RowElement.DEFAULT_ORDER, // left-to-right order of an item row's elements
     // Almondia
     val layout: Layout = Layout.AGENDA,
     val assignedFilter: String = "ME", // new widgets: ME; saved widgets without the key stay ANYONE. ANYONE | ME | person entity id (see AssignedFilter)
@@ -48,6 +49,44 @@ data class WidgetSettings(
     enum class OpenItemsIn(@StringRes val labelResId: Int) {
         TASKS_AND_REMINDERS(R.string.open_in_tasks_reminders),
         APP(R.string.open_in_app)
+    }
+
+    /**
+     * The parts of an item row the user can put in any left-to-right order. The title takes the free width;
+     * the category icon, the High label and the due date only show when the item has them.
+     */
+    enum class RowElement(@StringRes val labelResId: Int) {
+        CHECKBOX(R.string.settings_a5_row_checkbox),
+        CATEGORY_ICON(R.string.settings_a5_row_category_icon),
+        HIGH_LABEL(R.string.settings_a5_row_high_label),
+        TITLE(R.string.settings_a5_row_title),
+        DUE(R.string.settings_a5_row_due);
+
+        companion object {
+            val DEFAULT_ORDER: List<RowElement> = listOf(CHECKBOX, CATEGORY_ICON, HIGH_LABEL, TITLE, DUE)
+
+            /**
+             * A complete order from whatever was saved: unknown or repeated entries are dropped, and an
+             * element missing from [order] (a null, or one added in a later version) goes to the end.
+             */
+            fun normalize(order: List<RowElement?>?): List<RowElement> {
+                val kept = order.orEmpty().filterNotNull().distinct()
+                return kept + DEFAULT_ORDER.filter { it !in kept }
+            }
+
+            /** Reads the comma-separated names written by [format]. */
+            fun parse(names: String?): List<RowElement> = normalize(
+                names.orEmpty().split(',').map { name -> RowElement.entries.firstOrNull { it.name == name.trim() } }
+            )
+
+            fun format(order: List<RowElement>): String = normalize(order).joinToString(",") { it.name }
+
+            /** [order] with the element at [from] moved to [to]; unchanged when either index is out of range. */
+            fun move(order: List<RowElement>, from: Int, to: Int): List<RowElement> {
+                if (from !in order.indices || to !in order.indices || from == to) return order
+                return order.toMutableList().apply { add(to, removeAt(from)) }
+            }
+        }
     }
 
     enum class FontSize(@StringRes val labelResId: Int, val titleSp: Float, val itemSp: Float, val headerSp: Float) {
@@ -85,6 +124,7 @@ object WidgetSettingsManager {
     private const val KEY_HIDE_SINGLE_LIST_NAME = "hide_single_list_name_"
     private const val KEY_SHOW_WIDGET_MIC = "show_widget_mic_"
     private const val KEY_SHOW_DESCRIPTION = "show_description_"
+    private const val KEY_ROW_ORDER = "row_order_"
     private const val KEY_LAYOUT = "layout_"
     private const val KEY_ASSIGNED_FILTER = "assigned_filter_"
     private const val KEY_TYPE_FILTER = "type_filter_"
@@ -122,7 +162,9 @@ object WidgetSettingsManager {
         return parsed.copy(
             layout = if (obj.has("layout")) parsed.layout else WidgetSettings.Layout.BY_LIST,
             assignedFilter = if (obj.has("assignedFilter")) parsed.assignedFilter else "ANYONE",
-            openItemsIn = if (obj.has("openItemsIn")) parsed.openItemsIn else WidgetSettings.OpenItemsIn.APP
+            openItemsIn = if (obj.has("openItemsIn")) parsed.openItemsIn else WidgetSettings.OpenItemsIn.APP,
+            // Gson leaves a null for a missing list or an unknown name; the row always needs a full order.
+            rowOrder = WidgetSettings.RowElement.normalize(parsed.rowOrder)
         )
     }
 
@@ -211,6 +253,7 @@ object WidgetSettingsManager {
             hideSingleListName = p.getBoolean("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId", false),
             showWidgetMic = p.getBoolean("$KEY_SHOW_WIDGET_MIC$appWidgetId", false),
             showDescription = p.getBoolean("$KEY_SHOW_DESCRIPTION$appWidgetId", false),
+            rowOrder = WidgetSettings.RowElement.parse(p.getString("$KEY_ROW_ORDER$appWidgetId", null)),
             layout = enumOr(p.getString("$KEY_LAYOUT$appWidgetId", null), WidgetSettings.Layout.BY_LIST),
             assignedFilter = p.getString("$KEY_ASSIGNED_FILTER$appWidgetId", null) ?: "ANYONE",
             typeFilter = p.getStringSet("$KEY_TYPE_FILTER$appWidgetId", null)
@@ -242,6 +285,7 @@ object WidgetSettingsManager {
             putBoolean("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId", settings.hideSingleListName)
             putBoolean("$KEY_SHOW_WIDGET_MIC$appWidgetId", settings.showWidgetMic)
             putBoolean("$KEY_SHOW_DESCRIPTION$appWidgetId", settings.showDescription)
+            putString("$KEY_ROW_ORDER$appWidgetId", WidgetSettings.RowElement.format(settings.rowOrder))
             putString("$KEY_LAYOUT$appWidgetId", settings.layout.name)
             putString("$KEY_ASSIGNED_FILTER$appWidgetId", settings.assignedFilter)
             putStringSet("$KEY_TYPE_FILTER$appWidgetId", settings.typeFilter.map { it.name }.toSet())
@@ -282,6 +326,7 @@ object WidgetSettingsManager {
             remove("$KEY_HIDE_SINGLE_LIST_NAME$appWidgetId")
             remove("$KEY_SHOW_WIDGET_MIC$appWidgetId")
             remove("$KEY_SHOW_DESCRIPTION$appWidgetId")
+            remove("$KEY_ROW_ORDER$appWidgetId")
             remove("$KEY_LAYOUT$appWidgetId")
             remove("$KEY_ASSIGNED_FILTER$appWidgetId")
             remove("$KEY_TYPE_FILTER$appWidgetId")

@@ -63,7 +63,6 @@ import com.baer.hado.almondia.Agenda
 import com.baer.hado.almondia.AgendaGroup
 import com.baer.hado.almondia.AlmondiaMeta
 import com.baer.hado.almondia.AssignedFilter
-import com.baer.hado.almondia.CategoryColors
 import com.baer.hado.almondia.DeepLinks
 import com.baer.hado.almondia.HexColor
 import com.baer.hado.almondia.ListInput
@@ -196,13 +195,12 @@ class TodoWidget : GlanceAppWidget() {
             }
         }
 
-        // Almondia: who I am, persons, category colors, and the per-widget filters.
+        // Almondia: who I am, persons, and the per-widget filters.
         val zone = java.time.ZoneId.systemDefault()
         val mePersonId = AlmondiaStore.mePersonId(context, settings.accountId, settings)
         val rowContext = RowContext(
             me = mePersonId,
             persons = AlmondiaStore.persons(context, settings.accountId),
-            colors = AlmondiaStore.colors(context, settings.accountId),
             zone = zone,
             agenda = settings.layout == WidgetSettings.Layout.AGENDA
         )
@@ -631,100 +629,127 @@ class TodoWidget : GlanceAppWidget() {
             )
         )
 
+        // The row's elements in the user's order (widget settings > Row elements).
+        val showHigh = task.priority == TaskPriority.HIGH && !item.isCompleted
+        val hasDue = item.due != null && !item.isCompleted
+        val elements = RowLayout.visible(settings.rowOrder, hasIcon = listIcon != null, showHigh = showHigh, hasDue = hasDue)
+        // With "checkbox only", everything but the checkbox and the icon opens the item.
+        val opensItem = settings.checkboxOnly && !isPending
+
         val rowModifier = GlanceModifier
             .fillMaxWidth()
             .cornerRadius(android.R.dimen.system_app_widget_inner_radius)
             .then(overdueModifier)
-            .padding(start = 4.dp, top = vertPad, end = 6.dp, bottom = vertPad)
+            .padding(
+                start = RowLayout.edgePaddingDp(elements.firstOrNull()).dp,
+                top = vertPad,
+                end = RowLayout.edgePaddingDp(elements.lastOrNull()).dp,
+                bottom = vertPad
+            )
             .let { if (!settings.checkboxOnly && !isPending) it.clickable(toggleAction) else it }
 
         // The outer box leaves a hairline gap so tinted (overdue) rows keep their rounded shape.
         Box(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
+            // At most 5 elements and 4 spacers: a Glance Row holds 10 children.
             Row(
                 modifier = rowModifier,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (listIcon != null) {
-                    ListIcon(listIcon, LIST_ICON_DP.dp, GlanceTheme.colors.primary, settings.fontSize.itemSp - 3f)
-                    Spacer(GlanceModifier.width(2.dp))
-                }
-                Box(
-                    modifier = GlanceModifier
-                        .size(checkboxBox)
-                        .cornerRadius(checkboxBox / 2)
-                        .let { if (settings.checkboxOnly && !isPending) it.clickable(toggleAction) else it },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        provider = ImageProvider(
-                            when {
-                                isPending -> R.drawable.ic_widget_refresh
-                                item.isCompleted -> R.drawable.ic_widget_circle_checked
-                                else -> R.drawable.ic_widget_circle_unchecked
+                elements.forEachIndexed { index, element ->
+                    if (index > 0) Spacer(GlanceModifier.width(RowLayout.gapDp(elements[index - 1], element).dp))
+                    when (element) {
+                        WidgetSettings.RowElement.CATEGORY_ICON -> {
+                            if (listIcon != null) {
+                                ListIcon(listIcon, LIST_ICON_DP.dp, GlanceTheme.colors.primary, settings.fontSize.itemSp - 3f)
                             }
-                        ),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(if (isPending) checkboxIcon - 4.dp else checkboxIcon),
-                        colorFilter = ColorFilter.tint(
-                            when {
-                                isPending -> GlanceTheme.colors.onSurfaceVariant
-                                item.isCompleted -> GlanceTheme.colors.outline
-                                itemColor != null -> ColorProvider(Color(itemColor))
-                                else -> GlanceTheme.colors.primary
-                            }
-                        )
-                    )
-                }
-                Spacer(GlanceModifier.width(6.dp))
-                Column(modifier = GlanceModifier.defaultWeight()
-                    .let { if (settings.checkboxOnly && !isPending) it.clickable(viewAction) else it }
-                ) {
-                    Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = item.summary,
-                            style = TextStyle(
-                                fontSize = settings.fontSize.itemSp.sp,
-                                color = if (item.isCompleted) GlanceTheme.colors.outline
-                                else GlanceTheme.colors.onSurface,
-                                textDecoration = if (item.isCompleted) TextDecoration.LineThrough
-                                else TextDecoration.None
-                            ),
-                            maxLines = 1,
-                            modifier = GlanceModifier.defaultWeight()
-                        )
-                        if (item.due != null && !item.isCompleted) {
-                            val dueText = buildWidgetDueText(context, item)
-                            Spacer(GlanceModifier.width(8.dp))
+                        }
+                        WidgetSettings.RowElement.CHECKBOX -> Box(
+                            modifier = GlanceModifier
+                                .size(checkboxBox)
+                                .cornerRadius(checkboxBox / 2)
+                                .let { if (settings.checkboxOnly && !isPending) it.clickable(toggleAction) else it },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                provider = ImageProvider(
+                                    when {
+                                        isPending -> R.drawable.ic_widget_refresh
+                                        item.isCompleted -> R.drawable.ic_widget_circle_checked
+                                        else -> R.drawable.ic_widget_circle_unchecked
+                                    }
+                                ),
+                                contentDescription = null,
+                                modifier = GlanceModifier.size(if (isPending) checkboxIcon - 4.dp else checkboxIcon),
+                                colorFilter = ColorFilter.tint(
+                                    when {
+                                        isPending -> GlanceTheme.colors.onSurfaceVariant
+                                        item.isCompleted -> GlanceTheme.colors.outline
+                                        itemColor != null -> ColorProvider(Color(itemColor))
+                                        else -> GlanceTheme.colors.primary
+                                    }
+                                )
+                            )
+                        }
+                        WidgetSettings.RowElement.HIGH_LABEL -> Box(
+                            modifier = GlanceModifier
+                                .background(Color(0xFFD32F2F)).cornerRadius(8.dp)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                .let { if (opensItem) it.clickable(viewAction) else it }
+                        ) {
                             Text(
-                                text = dueText,
+                                text = context.getString(R.string.priority_high),
                                 style = TextStyle(
-                                    fontSize = (settings.fontSize.itemSp - 3f).sp,
-                                    fontWeight = if (item.isOverdue) FontWeight.Medium else FontWeight.Normal,
-                                    color = if (item.isOverdue) GlanceTheme.colors.error
-                                    else GlanceTheme.colors.onSurfaceVariant
+                                    fontSize = (settings.fontSize.itemSp - 5).coerceAtLeast(9f).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ColorProvider(Color.White)
                                 ),
                                 maxLines = 1
                             )
                         }
-                    }
-                    if (!item.isCompleted) ChipLine(task, rowContext, settings)
-                    if (settings.showDescription) {
-                        val notes = widgetDescriptionNotes(item.description)
-                        if (notes != null) {
+                        WidgetSettings.RowElement.TITLE -> Column(
+                            modifier = GlanceModifier.defaultWeight()
+                                .let { if (opensItem) it.clickable(viewAction) else it }
+                        ) {
                             Text(
-                                text = notes,
+                                text = item.summary,
                                 style = TextStyle(
-                                    fontSize = (settings.fontSize.itemSp - 3f).coerceAtLeast(10f).sp,
+                                    fontSize = settings.fontSize.itemSp.sp,
                                     color = if (item.isCompleted) GlanceTheme.colors.outline
-                                    else GlanceTheme.colors.onSurfaceVariant
+                                    else GlanceTheme.colors.onSurface,
+                                    textDecoration = if (item.isCompleted) TextDecoration.LineThrough
+                                    else TextDecoration.None
                                 ),
-                                maxLines = 2,
-                                modifier = GlanceModifier.padding(top = 1.dp)
+                                maxLines = 1,
+                                modifier = GlanceModifier.fillMaxWidth()
                             )
+                            if (!item.isCompleted) ChipLine(task, rowContext, settings)
+                            if (settings.showDescription) {
+                                val notes = widgetDescriptionNotes(item.description)
+                                if (notes != null) {
+                                    Text(
+                                        text = notes,
+                                        style = TextStyle(
+                                            fontSize = (settings.fontSize.itemSp - 3f).coerceAtLeast(10f).sp,
+                                            color = if (item.isCompleted) GlanceTheme.colors.outline
+                                            else GlanceTheme.colors.onSurfaceVariant
+                                        ),
+                                        maxLines = 2,
+                                        modifier = GlanceModifier.padding(top = 1.dp)
+                                    )
+                                }
+                            }
                         }
+                        WidgetSettings.RowElement.DUE -> Text(
+                            text = buildWidgetDueText(context, item),
+                            style = TextStyle(
+                                fontSize = (settings.fontSize.itemSp - 3f).sp,
+                                fontWeight = if (item.isOverdue) FontWeight.Medium else FontWeight.Normal,
+                                color = if (item.isOverdue) GlanceTheme.colors.error
+                                else GlanceTheme.colors.onSurfaceVariant
+                            ),
+                            maxLines = 1,
+                            modifier = if (opensItem) GlanceModifier.clickable(viewAction) else GlanceModifier
+                        )
                     }
                 }
             }
@@ -807,28 +832,23 @@ class TodoWidget : GlanceAppWidget() {
         )
     }
 
-    /** One line of small chips under the title; draws nothing when there is nothing to show. */
+    /**
+     * One line of small marks under the title: type, repeat, Low priority and the assignee. Draws nothing when
+     * there is nothing to show. The High label is a row element of its own (see [RowLayout]).
+     */
     @Composable
     private fun ChipLine(task: ParsedTask, ctx: RowContext, settings: WidgetSettings) {
         val initials = task.assigned?.takeIf { it != ctx.me }?.let { Persons.initials(it, ctx.persons) }
-        val categoryColor = if (ctx.agenda) {
-            Color(HexColor.parse(CategoryColors.forList(ctx.colors, task.entityId)) ?: NEUTRAL_CATEGORY)
-        } else null
         val typeIcon = when (task.type) {
             TaskType.REMINDER -> R.drawable.ic_chip_bell
             TaskType.ALARM -> R.drawable.ic_chip_alarm
             TaskType.TASK -> null
         }
-        val showHigh = task.priority == TaskPriority.HIGH
         val showLow = task.priority == TaskPriority.LOW
-        if (categoryColor == null && typeIcon == null && !task.repeat && !showHigh && !showLow && initials == null) return
+        if (typeIcon == null && !task.repeat && !showLow && initials == null) return
         val chipSp = (settings.fontSize.itemSp - 5).coerceAtLeast(9f).sp
         val iconSize = 12.dp
         Row(modifier = GlanceModifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (categoryColor != null) {
-                Box(modifier = GlanceModifier.size(8.dp).cornerRadius(4.dp).background(categoryColor)) {}
-                Spacer(GlanceModifier.width(5.dp))
-            }
             if (typeIcon != null) {
                 Image(
                     provider = ImageProvider(typeIcon),
@@ -845,19 +865,6 @@ class TodoWidget : GlanceAppWidget() {
                     modifier = GlanceModifier.size(iconSize),
                     colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant)
                 )
-                Spacer(GlanceModifier.width(4.dp))
-            }
-            if (showHigh) {
-                Box(
-                    modifier = GlanceModifier.background(Color(0xFFD32F2F)).cornerRadius(8.dp)
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                ) {
-                    Text(
-                        text = LocalContext.current.getString(R.string.priority_high),
-                        style = TextStyle(fontSize = chipSp, fontWeight = FontWeight.Bold, color = ColorProvider(Color.White)),
-                        maxLines = 1
-                    )
-                }
                 Spacer(GlanceModifier.width(4.dp))
             }
             if (showLow) {
@@ -976,16 +983,13 @@ class TodoWidget : GlanceAppWidget() {
     }
 }
 
-/** What a row needs beyond the item itself: who I am, persons, category colors, and whether it is the agenda. */
+/** What a row needs beyond the item itself: who I am, persons, and whether it is the agenda. */
 data class RowContext(
     val me: String?,
     val persons: List<Person>,
-    val colors: Map<String, String>,
     val zone: java.time.ZoneId,
     val agenda: Boolean
 )
-
-private const val NEUTRAL_CATEGORY = 0xFF8A8F98.toInt()
 
 /** Size of a list icon in a row and in a by-list header. */
 private const val LIST_ICON_DP = 18f

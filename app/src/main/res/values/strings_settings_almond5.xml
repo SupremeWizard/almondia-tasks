@@ -28,4 +28,23 @@
     <string name="settings_a5_type">Type</string>
     <string name="settings_a5_open_in_this_app">This app</string>
     <string name="settings_a5_open_in_home_assistant">Home Assistant</string>
+
+    <!-- Widget settings: order of an item row's elements -->
+    <string name="settings_a5_group_row">Row elements</string>
+    <string name="settings_a5_row_order_desc">The order of each item's parts, left to right. Tap the arrows, or hold a handle and drag.</string>
+    <string name="settings_a5_row_checkbox">Checkbox</string>
+    <string name="settings_a5_row_checkbox_desc">Marks the item done</string>
+    <string name="settings_a5_row_category_icon">Category icon</string>
+    <string name="settings_a5_row_category_icon_desc">The icon of the item's list</string>
+    <string name="settings_a5_row_high_label">High label</string>
+    <string name="settings_a5_row_high_label_desc">Only on high priority items</string>
+    <string name="settings_a5_row_title">Title</string>
+    <string name="settings_a5_row_title_desc">Takes the free width, with type, repeat and assignee under it</string>
+    <string name="settings_a5_row_due">Due date</string>
+    <string name="settings_a5_row_due_desc">Only on items that have one</string>
+    <string name="settings_a5_row_move_up">Move %1$s up</string>
+    <string name="settings_a5_row_move_down">Move %1$s down</string>
+    <string name="settings_a5_row_reset">Reset order</string>
+    <string name="settings_a5_row_preview_title">Sample item</string>
+    <string name="settings_a5_row_preview_due">Today</string>
 </resources>

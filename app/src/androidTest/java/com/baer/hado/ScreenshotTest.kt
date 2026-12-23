@@ -157,6 +157,72 @@ class ScreenshotTest {
     fun t29_widgetNoTitleDark() =
         widgetShot("29_widget_notitle_dark", ThemeMode.DARK, WidgetSettings.Layout.AGENDA, showTitle = false)
 
+    // --- Row elements in a custom order ---
+
+    @Test
+    fun t30_widgetCustomOrderLight() = widgetShot(
+        "30_widget_custom_order_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA,
+        rowOrder = listOf(
+            WidgetSettings.RowElement.CATEGORY_ICON, WidgetSettings.RowElement.TITLE,
+            WidgetSettings.RowElement.HIGH_LABEL, WidgetSettings.RowElement.DUE, WidgetSettings.RowElement.CHECKBOX
+        )
+    )
+
+    @Test
+    fun t31_widgetCustomOrderDark() = widgetShot(
+        "31_widget_custom_order_dark", ThemeMode.DARK, WidgetSettings.Layout.BY_LIST,
+        rowOrder = listOf(
+            WidgetSettings.RowElement.DUE, WidgetSettings.RowElement.CHECKBOX, WidgetSettings.RowElement.HIGH_LABEL,
+            WidgetSettings.RowElement.CATEGORY_ICON, WidgetSettings.RowElement.TITLE
+        )
+    )
+
+    @Test
+    fun t32_widgetSettingsRowOrderLight() =
+        widgetSettingsShot("32_widget_settings_row_order_light", ThemeMode.LIGHT, scrolls = 0, scrollToText = ROW_ORDER_RESET)
+
+    @Test
+    fun t33_widgetSettingsRowOrderDark() =
+        widgetSettingsShot("33_widget_settings_row_order_dark", ThemeMode.DARK, scrolls = 0, scrollToText = ROW_ORDER_RESET)
+
+    /**
+     * End to end: move the checkbox to the end with the arrows, save with the check mark, then read the saved
+     * order back and draw the widget with it. The result is logged as "rowOrder e2e".
+     */
+    @Test
+    fun t34_rowOrderChangedInSettingsReachesTheWidget() = safely("34_row_order_e2e") {
+        AppPreferencesManager.saveThemeMode(context, ThemeMode.LIGHT)
+        val appWidgetId = boundWidgetId ?: if (bindAttempted) FAKE_WIDGET_ID else {
+            try { bindWidget() } catch (t: Throwable) { Log.w(TAG, "bind failed", t); FAKE_WIDGET_ID }
+        }
+        saveWidgetSettings(appWidgetId, WidgetSettings.Layout.AGENDA)
+        val intent = Intent(context, WidgetSettingsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        withActivity(intent) {
+            settle()
+            scrollToText(ROW_ORDER_RESET)
+            repeat(4) {
+                val down = device.findObject(By.desc("Move Checkbox down")) ?: error("Move Checkbox down not found")
+                down.click()
+                Thread.sleep(600)
+            }
+            settle()
+            capture("34_widget_settings_row_order_moved_light")
+            val save = device.findObject(By.desc(context.getString(com.baer.hado.R.string.cd_save)))
+                ?: error("Save button not found")
+            save.click()
+            Thread.sleep(2500)
+        }
+        val saved = WidgetSettingsManager.load(context, appWidgetId).rowOrder
+        val expected = listOf(
+            WidgetSettings.RowElement.CATEGORY_ICON, WidgetSettings.RowElement.HIGH_LABEL,
+            WidgetSettings.RowElement.TITLE, WidgetSettings.RowElement.DUE, WidgetSettings.RowElement.CHECKBOX
+        )
+        Log.i(TAG, "rowOrder e2e: saved=$saved expected=$expected " + if (saved == expected) "PASS" else "FAIL")
+        widgetShot("35_widget_after_settings_change_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA, rowOrder = saved)
+    }
+
     @Test
     fun t24_widgetSettingsLight() = widgetSettingsShot("24_widget_settings_light", ThemeMode.LIGHT, scrolls = 0)
 
@@ -216,7 +282,7 @@ class ScreenshotTest {
         }
     }
 
-    private fun widgetSettingsShot(name: String, mode: ThemeMode, scrolls: Int) = safely(name) {
+    private fun widgetSettingsShot(name: String, mode: ThemeMode, scrolls: Int, scrollToText: String? = null) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         // The settings screen only needs an id; a fake one still shows it when binding is not possible.
         val appWidgetId = boundWidgetId ?: if (bindAttempted) FAKE_WIDGET_ID else {
@@ -229,9 +295,22 @@ class ScreenshotTest {
         withActivity(intent) {
             settle()
             scrollDown(scrolls)
+            if (scrollToText != null) scrollToText(scrollToText)
             settle()
             capture(name)
         }
+    }
+
+    /** Scrolls down in small steps until [text] is on screen. */
+    private fun scrollToText(text: String) {
+        var tries = 0
+        while (device.findObject(By.text(text)) == null && tries < 14) {
+            val scrollable = device.findObject(By.scrollable(true))
+            if (scrollable != null) scrollable.scroll(Direction.DOWN, 0.35f) else scrollDown(1)
+            Thread.sleep(600)
+            tries++
+        }
+        if (device.findObject(By.text(text)) == null) error("\"$text\" not found after scrolling")
     }
 
     /**
@@ -239,12 +318,18 @@ class ScreenshotTest {
      * TodoWidget.publish() uses, then applies the RemoteViews at 360x480dp in a window over the main screen.
      * A bound widget is tried first; when binding is not allowed, a detached render with the same state is used.
      */
-    private fun widgetShot(name: String, mode: ThemeMode, layout: WidgetSettings.Layout, showTitle: Boolean = true) = safely(name) {
+    private fun widgetShot(
+        name: String,
+        mode: ThemeMode,
+        layout: WidgetSettings.Layout,
+        showTitle: Boolean = true,
+        rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER
+    ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val appWidgetId = boundWidgetId ?: if (bindAttempted) null else {
             try { bindWidget() } catch (t: Throwable) { Log.w(TAG, "bind failed, rendering detached", t); null }
         }
-        val settings = saveWidgetSettings(appWidgetId ?: FAKE_WIDGET_ID, layout, showTitle)
+        val settings = saveWidgetSettings(appWidgetId ?: FAKE_WIDGET_ID, layout, showTitle, rowOrder)
 
         val store = LocalTodoStore(context)
         val lists = store.getLists().map { list ->
@@ -359,9 +444,15 @@ class ScreenshotTest {
         )
     }
 
-    private fun saveWidgetSettings(appWidgetId: Int, layout: WidgetSettings.Layout, showTitle: Boolean = true): WidgetSettings {
+    private fun saveWidgetSettings(
+        appWidgetId: Int,
+        layout: WidgetSettings.Layout,
+        showTitle: Boolean = true,
+        rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER
+    ): WidgetSettings {
         val settings = WidgetSettings(
             layout = layout,
+            rowOrder = rowOrder,
             showTitle = showTitle,
             showWidgetMic = !showTitle,
             assignedFilter = "ANYONE",
@@ -518,6 +609,7 @@ class ScreenshotTest {
         private const val GROCERIES_LIST = "Groceries"
         private const val LAB_LIST = "Home Lab"
         private const val LADDER_SUMMARY = "Bring the ladder back"
+        private const val ROW_ORDER_RESET = "Reset order"
 
         private var widgetHost: AppWidgetHost? = null
         private var boundWidgetId: Int? = null

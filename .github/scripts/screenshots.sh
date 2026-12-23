@@ -33,6 +33,8 @@ echo "===== screenshot errors ====="
 for f in shots/*.error.txt; do [ -f "$f" ] && { echo "--- $f"; head -40 "$f"; }; done
 echo "===== A5Shots logcat ====="
 grep -E "A5Shots|AndroidRuntime|FATAL|AppWidget" shots/logcat.txt | grep -v "A5Shots : [0-9][0-9]_\|won.t be persisted" | head -400
+echo "===== row order end-to-end ====="
+grep "rowOrder e2e" shots/logcat.txt || echo "rowOrder e2e line not found"
 echo "===== crash buffer ====="
 head -100 shots/crash.txt
 # The artifact store may be unreachable for the reviewer; also print each image as base64.

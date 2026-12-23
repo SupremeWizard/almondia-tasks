@@ -194,6 +194,7 @@ private fun WidgetSettingsScreen(
     var hideSingleListName by remember { mutableStateOf(existingSettings.hideSingleListName) }
     var showWidgetMic by remember { mutableStateOf(existingSettings.showWidgetMic) }
     var showDescription by remember { mutableStateOf(existingSettings.showDescription) }
+    var rowOrder by remember { mutableStateOf(existingSettings.rowOrder) }
     var layout by remember { mutableStateOf(existingSettings.layout) }
     var assignedFilter by remember { mutableStateOf(existingSettings.assignedFilter) }
     var typeFilter by remember { mutableStateOf(existingSettings.typeFilter) }
@@ -229,6 +230,7 @@ private fun WidgetSettingsScreen(
         hideSingleListName = hideSingleListName,
         showWidgetMic = showWidgetMic,
         showDescription = showDescription,
+        rowOrder = rowOrder,
         layout = layout,
         assignedFilter = assignedFilter,
         typeFilter = typeFilter,
@@ -529,6 +531,9 @@ private fun WidgetSettingsScreen(
                     onCheckedChange = { compactMode = it }
                 )
             }
+
+            // --- Order of an item row's elements ---
+            RowOrderGroup(order = rowOrder, onOrderChange = { rowOrder = it })
 
             // --- Content ---
             SettingsGroup(title = stringResource(R.string.settings_a5_group_content)) {
