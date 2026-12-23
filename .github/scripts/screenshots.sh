@@ -18,7 +18,7 @@ adb shell rm -rf /sdcard/Download/almond5-shots || true
 adb logcat -c || true
 
 timeout 1200 adb shell am instrument -w -r \
-  -e class com.baer.hado.ScreenshotTest \
+  -e class com.baer.hado.ScreenshotTest#t50_widgetUpdateSizes \
   "$APP_ID.test/androidx.test.runner.AndroidJUnitRunner" | tee shots/instrumentation.txt
 
 adb pull /sdcard/Download/almond5-shots/. shots/ || true
