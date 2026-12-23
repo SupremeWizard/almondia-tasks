@@ -203,9 +203,11 @@ class ScreenshotTest {
             settle()
             scrollToText(ROW_ORDER_RESET)
             repeat(4) {
-                val down = device.findObject(By.desc("Move Checkbox down")) ?: error("Move Checkbox down not found")
+                val down = device.wait(Until.findObject(By.desc("Move Checkbox down")), 4000)
+                    ?: error("Move Checkbox down not found")
                 down.click()
-                Thread.sleep(600)
+                device.waitForIdle(1500)
+                Thread.sleep(800)
             }
             settle()
             capture("34_widget_settings_row_order_moved_light")
@@ -301,16 +303,33 @@ class ScreenshotTest {
         }
     }
 
-    /** Scrolls down in small, slow steps (no fling) until [text] is on screen. */
+    /**
+     * Scrolls down in small, slow steps until [text] is on screen, then back up if it was passed. The
+     * accessibility tree can lag a step or two behind the screen, so each step waits for the text.
+     */
     private fun scrollToText(text: String) {
-        var tries = 0
-        while (device.findObject(By.text(text)) == null && tries < 40) {
-            val scrollable = device.findObject(By.scrollable(true))
-            if (scrollable != null) scrollable.scroll(Direction.DOWN, 0.2f, 700) else scrollDown(1)
-            Thread.sleep(500)
-            tries++
+        fun visible(): Boolean {
+            device.waitForIdle(1500)
+            return device.wait(Until.hasObject(By.text(text)), 1500) == true
         }
-        if (device.findObject(By.text(text)) == null) error("\"$text\" not found after scrolling")
+        for (direction in listOf(Direction.DOWN, Direction.UP)) {
+            var tries = 0
+            while (tries < 24) {
+                if (visible()) {
+                    Log.i(TAG, "scrollToText($text): found after $tries steps $direction")
+                    return
+                }
+                val scrollable = device.findObject(By.scrollable(true)) ?: break
+                if (!scrollable.scroll(direction, 0.25f, 900)) {
+                    // Reached the end in this direction.
+                    if (visible()) return
+                    break
+                }
+                tries++
+            }
+            Log.i(TAG, "scrollToText($text): not found going $direction after $tries steps")
+        }
+        error("\"$text\" not found after scrolling")
     }
 
     /**
