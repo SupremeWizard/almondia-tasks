@@ -31,11 +31,11 @@
 
     <!-- Widget settings: order of an item row's elements -->
     <string name="settings_a5_group_row">Row elements</string>
-    <string name="settings_a5_row_order_desc">The order of each item's parts, left to right. Tap the arrows, or hold a handle and drag.</string>
+    <string name="settings_a5_row_order_desc">The order of each item\'s parts, left to right. Tap the arrows, or hold a handle and drag.</string>
     <string name="settings_a5_row_checkbox">Checkbox</string>
     <string name="settings_a5_row_checkbox_desc">Marks the item done</string>
     <string name="settings_a5_row_category_icon">Category icon</string>
-    <string name="settings_a5_row_category_icon_desc">The icon of the item's list</string>
+    <string name="settings_a5_row_category_icon_desc">The icon of the item\'s list</string>
     <string name="settings_a5_row_high_label">High label</string>
     <string name="settings_a5_row_high_label_desc">Only on high priority items</string>
     <string name="settings_a5_row_title">Title</string>
