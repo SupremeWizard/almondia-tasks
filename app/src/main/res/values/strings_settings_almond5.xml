@@ -39,7 +39,7 @@
     <string name="settings_a5_row_high_label">High label</string>
     <string name="settings_a5_row_high_label_desc">Only on high priority items</string>
     <string name="settings_a5_row_title">Title</string>
-    <string name="settings_a5_row_title_desc">Takes the free width, with type, repeat and assignee under it</string>
+    <string name="settings_a5_row_title_desc">With type, repeat and assignee under it</string>
     <string name="settings_a5_row_due">Due date</string>
     <string name="settings_a5_row_due_desc">Only on items that have one</string>
     <string name="settings_a5_row_move_up">Move %1$s up</string>

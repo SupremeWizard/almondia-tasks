@@ -301,13 +301,13 @@ class ScreenshotTest {
         }
     }
 
-    /** Scrolls down in small steps until [text] is on screen. */
+    /** Scrolls down in small, slow steps (no fling) until [text] is on screen. */
     private fun scrollToText(text: String) {
         var tries = 0
-        while (device.findObject(By.text(text)) == null && tries < 14) {
+        while (device.findObject(By.text(text)) == null && tries < 40) {
             val scrollable = device.findObject(By.scrollable(true))
-            if (scrollable != null) scrollable.scroll(Direction.DOWN, 0.35f) else scrollDown(1)
-            Thread.sleep(600)
+            if (scrollable != null) scrollable.scroll(Direction.DOWN, 0.2f, 700) else scrollDown(1)
+            Thread.sleep(500)
             tries++
         }
         if (device.findObject(By.text(text)) == null) error("\"$text\" not found after scrolling")
