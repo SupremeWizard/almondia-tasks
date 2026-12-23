@@ -255,6 +255,69 @@ class ScreenshotTest {
         listsOverride = largeLists(scale = 3)
     )
 
+    /**
+     * Not a screenshot: logs how many bytes one widget update takes for different item counts and settings.
+     * Android delivers an update to the launcher in one message of at most about 500 KB.
+     */
+    @Test
+    fun t50_widgetUpdateSizes() = safely("50_update_sizes") {
+        AppPreferencesManager.saveThemeMode(context, ThemeMode.LIGHT)
+        val base = WidgetSettings(layout = WidgetSettings.Layout.AGENDA, assignedFilter = "ANYONE", mePersonId = "person.amit")
+        val cases = listOf(
+            "agenda" to base,
+            "bylist" to base.copy(layout = WidgetSettings.Layout.BY_LIST),
+            "agenda_no_icons" to base.copy(showListIcons = false),
+            "agenda_row_toggles" to base.copy(checkboxOnly = false),
+            "agenda_description" to base.copy(showDescription = true),
+            "agenda_compact" to base.copy(compactMode = true)
+        )
+        val all = largeLists(scale = 3)
+        for ((label, settings) in cases) {
+            for (count in listOf(0, 20, 60, 117, 351)) {
+                if (label != "agenda" && count != 117) continue
+                val bytes = updateSize(settings, takeItems(all, count))
+                Log.i(TAG, "update size $label items=$count: $bytes bytes")
+            }
+        }
+    }
+
+    /** The first [count] items of [lists], keeping the lists' order. */
+    private fun takeItems(lists: List<WidgetListData>, count: Int): List<WidgetListData> {
+        var left = count
+        return lists.map { list ->
+            val kept = list.items.take(left)
+            left -= kept.size
+            list.copy(items = kept)
+        }
+    }
+
+    /** Parcel size in bytes of the widget drawn with [settings] and [lists], or -1 when it could not be drawn. */
+    private fun updateSize(settings: WidgetSettings, lists: List<WidgetListData>): Int = try {
+        val state = mutablePreferencesOf(
+            TodoWidgetKeys.ALL_LISTS_KEY to gson.toJson(lists),
+            TodoWidgetKeys.SETTINGS_JSON_KEY to gson.toJson(settings),
+            TodoWidgetKeys.APP_WIDGET_ID_KEY to FAKE_WIDGET_ID.toString(),
+            TodoWidgetKeys.SERVER_REMOVED_KEY to false,
+            TodoWidgetKeys.RENDER_STAMP_KEY to System.currentTimeMillis()
+        )
+        val views = runBlocking {
+            TodoWidget().compose(
+                context, options = widgetOptions(),
+                size = DpSize(WIDGET_WIDTH_DP.dp, WIDGET_HEIGHT_DP.dp), state = state
+            )
+        }
+        val parcel = android.os.Parcel.obtain()
+        try {
+            views.writeToParcel(parcel, 0)
+            parcel.dataSize()
+        } finally {
+            parcel.recycle()
+        }
+    } catch (t: Throwable) {
+        Log.w(TAG, "updateSize failed", t)
+        -1
+    }
+
     @Test
     fun t24_widgetSettingsLight() = widgetSettingsShot("24_widget_settings_light", ThemeMode.LIGHT, scrolls = 0)
 

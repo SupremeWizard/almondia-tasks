@@ -33,6 +33,8 @@ echo "===== screenshot errors ====="
 for f in shots/*.error.txt; do [ -f "$f" ] && { echo "--- $f"; head -40 "$f"; }; done
 echo "===== A5Shots logcat ====="
 grep -E "A5Shots|AndroidRuntime|FATAL|AppWidget" shots/logcat.txt | grep -v "A5Shots : [0-9][0-9]_\|won.t be persisted" | head -400
+echo "===== widget update sizes ====="
+grep -E "A5Shots : update size|updateSize failed" shots/logcat.txt || echo "no update size lines"
 echo "===== widget render and tap checks ====="
 grep -E "widget render |widget tap " shots/logcat.txt || echo "no widget render lines"
 echo "===== widget update errors ====="
