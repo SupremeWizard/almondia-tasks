@@ -310,9 +310,12 @@ class ScreenshotTest {
                 // Checkbox first (default order): 14 dp widget padding, then the middle of its 36 dp box.
                 val x = widgetLeft + ((14 + 18) * density).toInt()
                 val before = ladder().isCompleted
-                device.click(x, box.centerY())
+                val openBefore = store.getItems(home).count { !it.isCompleted }
+                val delivered = device.click(x, box.centerY())
                 Thread.sleep(3500)
                 val after = ladder().isCompleted
+                val openAfter = store.getItems(home).count { !it.isCompleted }
+                Log.i(TAG, "checkbox tap details: title=$box widgetLeft=$widgetLeft delivered=$delivered open items $openBefore -> $openAfter")
                 val top = device.executeShellCommand("dumpsys activity activities")
                     .lineSequence().firstOrNull { it.contains("ResumedActivity") }.orEmpty()
                 val editorOpen = top.contains("ItemEditorActivity")
@@ -320,7 +323,7 @@ class ScreenshotTest {
                 capture("49_widget_after_checkbox_tap_light")
                 Log.i(
                     TAG,
-                    "checkbox tap at ($x, ${box.centerY()}): completed $before -> $after, editor opened=$editorOpen " +
+                    "checkbox tap: at ($x, ${box.centerY()}) completed $before -> $after, editor opened=$editorOpen " +
                         if (!before && after && !editorOpen) "PASS" else "FAIL"
                 )
                 store.updateItemStatus(home, ladder().uid, completed = false)
