@@ -289,28 +289,38 @@ class ScreenshotTest {
     @Test
     fun t48_checkboxTapCompletesWithoutOpeningTheItem() = widgetShot(
         "48_widget_before_checkbox_tap_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA,
-        afterCapture = {
+        afterCapture = { widgetView ->
             val store = LocalTodoStore(context)
             val home = store.getLists().first { it.attributes.friendlyName == HOME_LIST }.entityId
             fun ladder() = store.getItems(home).first { it.summary == LADDER_SUMMARY }
-            val title = device.wait(Until.findObject(By.text(LADDER_SUMMARY)), 4000)
-            if (title == null) {
-                Log.i(TAG, "checkbox tap: ladder row not on screen FAIL")
+            // The row is looked up in the widget's own views: the app's main screen behind it lists the same item.
+            var titleBox: android.graphics.Rect? = null
+            var widgetLeft = 0
+            instrumentation.runOnMainSync {
+                titleBox = findText(widgetView, LADDER_SUMMARY)
+                val at = IntArray(2)
+                widgetView.getLocationOnScreen(at)
+                widgetLeft = at[0]
+            }
+            val box = titleBox
+            if (box == null) {
+                Log.i(TAG, "checkbox tap: ladder row not on the widget FAIL")
             } else {
                 val density = context.resources.displayMetrics.density
-                val widgetLeft = (device.displayWidth - (WIDGET_WIDTH_DP * density).toInt()) / 2
                 // Checkbox first (default order): 14 dp widget padding, then the middle of its 36 dp box.
                 val x = widgetLeft + ((14 + 18) * density).toInt()
                 val before = ladder().isCompleted
-                device.click(x, title.visibleCenter.y)
+                device.click(x, box.centerY())
                 Thread.sleep(3500)
                 val after = ladder().isCompleted
-                val editorOpen = device.hasObject(By.textContains("Bring the ladder back from the garage"))
+                val top = device.executeShellCommand("dumpsys activity activities")
+                    .lineSequence().firstOrNull { it.contains("ResumedActivity") }.orEmpty()
+                val editorOpen = top.contains("ItemEditorActivity")
                 settle()
                 capture("49_widget_after_checkbox_tap_light")
                 Log.i(
                     TAG,
-                    "checkbox tap: completed $before -> $after, editor opened=$editorOpen " +
+                    "checkbox tap at ($x, ${box.centerY()}): completed $before -> $after, editor opened=$editorOpen " +
                         if (!before && after && !editorOpen) "PASS" else "FAIL"
                 )
                 store.updateItemStatus(home, ladder().uid, completed = false)
@@ -516,7 +526,7 @@ class ScreenshotTest {
         rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER,
         listsOverride: List<WidgetListData>? = null,
         keepRowLimit: Boolean = false,
-        afterCapture: (() -> Unit)? = null
+        afterCapture: ((android.view.View) -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val appWidgetId = boundWidgetId ?: if (bindAttempted) null else {
@@ -582,6 +592,7 @@ class ScreenshotTest {
         withActivity(intent) { activity ->
             settle()
             var failure: Throwable? = null
+            var hosted: android.view.View? = null
             instrumentation.runOnMainSync {
                 try {
                     val container = FrameLayout(activity).apply {
@@ -596,6 +607,7 @@ class ScreenshotTest {
                         widgetHost!!.createView(activity, appWidgetId!!, manager.getAppWidgetInfo(appWidgetId))
                     }
                     container.addView(widgetView, FrameLayout.LayoutParams(w, h, Gravity.CENTER))
+                    hosted = widgetView
                     activity.addContentView(
                         container,
                         ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -617,7 +629,7 @@ class ScreenshotTest {
                 val failed = tree.contains("Can't show content")
                 Log.i(TAG, "widget render $name: rows=$rows errorView=$failed " + if (rows != null && !failed) "PASS" else "FAIL")
             }
-            afterCapture?.invoke()
+            hosted?.let { afterCapture?.invoke(it) }
         }
     }
 
@@ -684,6 +696,19 @@ class ScreenshotTest {
     }
 
     /** Class, size and adapter count of each view, to tell an empty widget from an unpopulated list. */
+    /** Screen bounds of the first shown TextView under [view] whose text is exactly [text]. Main thread only. */
+    private fun findText(view: android.view.View, text: String): android.graphics.Rect? {
+        if (view is android.widget.TextView && view.isShown && view.text.toString() == text) {
+            val at = IntArray(2)
+            view.getLocationOnScreen(at)
+            return android.graphics.Rect(at[0], at[1], at[0] + view.width, at[1] + view.height)
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) findText(view.getChildAt(i), text)?.let { return it }
+        }
+        return null
+    }
+
     private fun dumpTree(view: android.view.View, depth: Int): String = buildString {
         append("  ".repeat(depth)).append(view.javaClass.simpleName)
             .append(" ").append(view.width).append("x").append(view.height)
