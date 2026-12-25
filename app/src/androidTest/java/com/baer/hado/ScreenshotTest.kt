@@ -589,14 +589,14 @@ class ScreenshotTest {
             }
             val missing = expect.filterNot { onWidget(hosted!!, it) }
             val left = reject.filter { onWidget(hosted!!, it) }
-            // The widget's own background, between its edge and the header.
+            // The widget's own background, above the header: the host adds 8 dp around the widget itself.
             var x = 0
             var y = 0
             instrumentation.runOnMainSync {
                 val at = IntArray(2)
                 hosted!!.getLocationOnScreen(at)
                 x = at[0] + hosted!!.width / 2
-                y = at[1] + (6 * density).toInt()
+                y = at[1] + (14 * density).toInt()
             }
             val dark = instrumentation.uiAutomation.takeScreenshot()?.let { Color.luminance(it.getPixel(x, y)) < 0.4f }
             val themed = dark == (mode == ThemeMode.DARK)
