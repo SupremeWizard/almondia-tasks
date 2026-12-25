@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">Almond5 Todo</string>
-    <string name="widget_name">Almond5 Todo</string>
+    <string name="app_name">Almond5</string>
+    <string name="widget_name">ToDo</string>
     <string name="widget_description">Home Assistant Tasks &amp; Reminders widget</string>
-    <string name="widget_default_title" tools:ignore="MissingTranslation">Almond5 Todo</string>
+    <string name="widget_default_title" tools:ignore="MissingTranslation">ToDo</string>
     <color name="ic_launcher_background">#03A9F4</color>
 
     <!-- Login -->
@@ -125,7 +125,7 @@
     <string name="notification_cadence_daily_until_done">Daily until done</string>
     <string name="notification_channel_name">Due item reminders</string>
     <string name="notification_channel_description">Notifications for due and overdue to-do items.</string>
-    <string name="notification_summary_title">Almond5 Todo reminders</string>
+    <string name="notification_summary_title">Almond5 reminders</string>
     <string name="notification_summary_text">%1$d due or overdue items</string>
     <string name="notification_more_items">+%1$d more</string>
     <string name="label_tap_to_change">Tap to change</string>
@@ -254,7 +254,7 @@
     <string name="layout_by_list" tools:ignore="MissingTranslation">By list</string>
     <string name="layout_agenda" tools:ignore="MissingTranslation">Agenda</string>
     <string name="open_in_tasks_reminders" tools:ignore="MissingTranslation">Tasks &amp; Reminders</string>
-    <string name="open_in_app" tools:ignore="MissingTranslation">Almond5 Todo</string>
+    <string name="open_in_app" tools:ignore="MissingTranslation">Almond5</string>
     <string name="section_widget_layout" tools:ignore="MissingTranslation">Widget layout</string>
     <string name="section_filters" tools:ignore="MissingTranslation">Filters</string>
     <string name="filter_assigned" tools:ignore="MissingTranslation">Assigned to</string>

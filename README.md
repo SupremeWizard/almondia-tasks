@@ -1,6 +1,6 @@
-# Almondia Tasks
+# Almond5
 
-A fork of [HAdo](https://github.com/IT-BAER/hado) tuned for the Almondia household's Home Assistant
+The Almond5 household's Android app: home screen widgets for ToDo, People and Money. The ToDo part is a fork of [HAdo](https://github.com/IT-BAER/hado) tuned for the Almondia household's Home Assistant
 **Tasks & Reminders**: one merged agenda widget across all to-do lists, sorted by urgency, with priority, type,
 assignee and category color, and checkboxes that complete items through the household's task logic
 (`almondia_policy.task_action`, so repeating items roll forward). Tapping an item opens it in the Home Assistant
