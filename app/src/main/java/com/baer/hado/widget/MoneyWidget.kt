@@ -52,6 +52,7 @@ import com.baer.hado.feed.PortfolioFeed
 import com.baer.hado.feed.PositionFeed
 import com.baer.hado.feed.WorthFeed
 import com.baer.hado.feed.WorthPoint
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 enum class MoneyView { NET_WORTH, PORTFOLIO }
@@ -60,13 +61,14 @@ enum class MoneyView { NET_WORTH, PORTFOLIO }
 class MoneyWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
-        val saved = currentState<Preferences>()[FeedWidgetKeys.MONEY_VIEW_KEY]
-        val view = MoneyView.entries.firstOrNull { it.name == saved } ?: MoneyView.NET_WORTH
-        FeedWidgetTheme { Content(view) }
+        FeedWidgetTheme { Content() }
     }
 
     @Composable
-    private fun Content(view: MoneyView) {
+    private fun Content() {
+        // Also what redraws a running session on a new render stamp (see FeedWidgetTheme).
+        val saved = currentState<Preferences>()[FeedWidgetKeys.MONEY_VIEW_KEY]
+        val view = MoneyView.entries.firstOrNull { it.name == saved } ?: MoneyView.NET_WORTH
         val context = LocalContext.current
         val store = FeedStore(context)
         val name = context.getString(R.string.widget_money_name)
@@ -76,7 +78,7 @@ class MoneyWidget : GlanceAppWidget() {
         FeedWidgetFrame {
             FeedHeader(
                 title = name,
-                line = if (feed != null) updatedLine(context, store, FeedKind.MONEY, name) else null,
+                line = if (feed != null) updatedLine(context, store, FeedKind.MONEY) else null,
                 open = if (store.isSetUp(FeedKind.MONEY)) openPage(address, "/")
                 else actionStartActivity(FeedSettingsActivity.intent(context, FeedKind.MONEY))
             ) {
@@ -98,10 +100,14 @@ class MoneyWidget : GlanceAppWidget() {
                     Tab(R.string.money_portfolio, MoneyView.PORTFOLIO, view)
                 }
                 val refresh = actionRunCallback<RefreshFeedsAction>()
+                val day = fetchDay(store, FeedKind.MONEY)
+                // An older answer's change was that day's, not today's.
+                val dayLabel = if (day == null || day == LocalDate.now()) context.getString(R.string.money_today)
+                else context.getString(R.string.money_on_day, DateTimeFormatter.ofPattern("MMM d").format(day))
                 when (view) {
                     MoneyView.NET_WORTH -> feed.worth?.let { NetWorth(it, hidden, openPage(address, "/net-worth")) }
                         ?: FeedMessage(context.getString(R.string.money_no_worth), null, refresh)
-                    MoneyView.PORTFOLIO -> feed.portfolio?.let { Portfolio(it, hidden, openPage(address, "/portfolio")) }
+                    MoneyView.PORTFOLIO -> feed.portfolio?.let { Portfolio(it, dayLabel, hidden, openPage(address, "/portfolio")) }
                         ?: FeedMessage(context.getString(R.string.money_no_portfolio), null, refresh)
                 }
             }
@@ -186,7 +192,7 @@ class MoneyWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Portfolio(portfolio: PortfolioFeed, hidden: Boolean, open: Action) {
+    private fun Portfolio(portfolio: PortfolioFeed, dayLabel: String, hidden: Boolean, open: Action) {
         val context = LocalContext.current
         val colors = GlanceTheme.colors
         LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
@@ -195,7 +201,7 @@ class MoneyWidget : GlanceAppWidget() {
                     FeedText(MoneyFormat.amount(portfolio.value, hidden), 28.sp, colors.onSurface, medium = true)
                     if (portfolio.dayChange != null) {
                         FeedText(
-                            changeText(portfolio.dayChange, portfolio.dayPct, hidden) + " " + context.getString(R.string.money_today),
+                            changeText(portfolio.dayChange, portfolio.dayPct, hidden) + " " + dayLabel,
                             13.sp, changeColor(portfolio.dayChange.toDouble())
                         )
                     }

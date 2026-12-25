@@ -23,8 +23,10 @@ import com.baer.hado.feed.FeedStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -57,8 +59,7 @@ class FeedWidgetWorker @AssistedInject constructor(
             val token = store.token(kind)
             if (address == null || token.isNullOrEmpty()) return@withContext FeedStatus.NOT_SET_UP
             val answer = FeedClient().fetch(kind, address, token)
-            if (answer.json != null) store.saveAnswer(kind, answer.json) else store.saveFailure(kind, answer.status)
-            answer.status
+            if (store.saveRead(kind, address, token, answer)) answer.status else store.status(kind)
         }
 
         /** Every 15 minutes, Android's shortest interval; and once now. */
@@ -78,11 +79,9 @@ class FeedWidgetWorker @AssistedInject constructor(
             )
         }
 
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
         fun cancelIfUnused(context: Context) {
             val app = context.applicationContext
-            scope.launch {
+            FeedWidgets.scope.launch {
                 if (FeedKind.entries.all { FeedWidgets.ids(app, it).isEmpty() }) {
                     WorkManager.getInstance(app).cancelUniqueWork(WORK_PERIODIC)
                 }
@@ -92,6 +91,24 @@ class FeedWidgetWorker @AssistedInject constructor(
 }
 
 internal object FeedWidgets {
+    // Outlives the screen that asked: leaving it right away must still redraw the widgets.
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    fun requestRedraw(context: Context, kind: FeedKind) {
+        val app = context.applicationContext
+        scope.launch { redraw(app, kind) }
+    }
+
+    /** Reads [kind] once and redraws its widgets, also when the caller stops waiting. */
+    fun fetchAndRedraw(context: Context, kind: FeedKind): Deferred<FeedStatus> {
+        val app = context.applicationContext
+        return scope.async {
+            val status = FeedWidgetWorker.fetch(app, kind)
+            redraw(app, kind)
+            status
+        }
+    }
+
     suspend fun ids(context: Context, kind: FeedKind): List<GlanceId> = GlanceAppWidgetManager(context).getGlanceIds(
         when (kind) {
             FeedKind.PEOPLE -> PeopleWidget::class.java

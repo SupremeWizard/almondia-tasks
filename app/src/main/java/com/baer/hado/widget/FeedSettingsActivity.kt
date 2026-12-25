@@ -185,9 +185,8 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
                                 hasToken = true
                                 busy = true
                                 scope.launch {
-                                    result = FeedWidgetWorker.fetch(context, kind)
+                                    result = FeedWidgets.fetchAndRedraw(context, kind).await()
                                     busy = false
-                                    FeedWidgets.redraw(context, kind)
                                 }
                             }
                         }
@@ -204,7 +203,7 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
                             store.disconnect(kind)
                             hasToken = false
                             result = null
-                            scope.launch { FeedWidgets.redraw(context, kind) }
+                            FeedWidgets.requestRedraw(context, kind)
                         }) { Text(stringResource(R.string.feed_disconnect)) }
                     }
                 }
@@ -219,7 +218,7 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
                         onCheckedChange = {
                             hide = it
                             store.hideAmounts = it
-                            scope.launch { FeedWidgets.redraw(context, FeedKind.MONEY) }
+                            FeedWidgets.requestRedraw(context, FeedKind.MONEY)
                         }
                     )
                 }

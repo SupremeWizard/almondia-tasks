@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
@@ -36,6 +37,7 @@ import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -91,6 +93,9 @@ internal suspend fun publishFeedWidget(widget: GlanceAppWidget, context: Context
 /** The app's theme setting applied to a widget: follows the system, or the wallpaper's scheme for a forced mode. */
 @Composable
 internal fun FeedWidgetTheme(content: @Composable () -> Unit) {
+    // Saved settings and answers are not Compose state. Reading the widget's state here ties this to the render
+    // stamp: without it a running session skips this and sends its old content over a fresh draw.
+    currentState<Preferences>()
     val context = LocalContext.current
     val forced: ColorScheme? = when (AppPreferencesManager.loadThemeMode(context)) {
         ThemeMode.SYSTEM -> null
@@ -106,6 +111,7 @@ internal fun FeedWidgetTheme(content: @Composable () -> Unit) {
 internal fun changeColor(amount: Double): ColorProvider {
     if (amount < 0) return GlanceTheme.colors.error
     if (amount == 0.0) return GlanceTheme.colors.onSurfaceVariant
+    currentState<Preferences>()
     val context = LocalContext.current
     val light = Color(0xFF1B6E33)
     val dark = Color(0xFF7FDA95)
@@ -237,15 +243,20 @@ internal fun openPage(address: String, path: String): Action = actionStartActivi
     Intent(Intent.ACTION_VIEW, Uri.parse(address.trimEnd('/') + path)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 )
 
-/** "Updated 8:15 AM", or "Can't reach People. From Dec 23, 8:15 AM" when the last read failed. */
-internal fun updatedLine(context: Context, store: FeedStore, kind: FeedKind, appName: String): String? {
+/** The day of the last good read. */
+internal fun fetchDay(store: FeedStore, kind: FeedKind): LocalDate? = store.fetchedAt(kind).takeIf { it > 0 }
+    ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+
+/**
+ * "Updated Dec 24, 8:15 AM", or "Can't update, from Dec 24, 8:15 AM" when the last read failed. Always with the
+ * day: a widget drawn before midnight is still on the screen the next morning.
+ */
+internal fun updatedLine(context: Context, store: FeedStore, kind: FeedKind): String? {
     val at = store.fetchedAt(kind).takeIf { it > 0 } ?: return null
-    val zone = ZoneId.systemDefault()
-    val time = Instant.ofEpochMilli(at).atZone(zone)
-    val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(time)
-    val text = if (time.toLocalDate() == LocalDate.now(zone)) clock
-    else DateTimeFormatter.ofPattern("MMM d").format(time) + ", " + clock
+    val time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+    val text = DateTimeFormatter.ofPattern("MMM d").format(time) + ", " +
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(time)
     return context.getString(
-        if (store.status(kind) == FeedStatus.OK) R.string.feed_updated else R.string.feed_stale, text, appName
+        if (store.status(kind) == FeedStatus.OK) R.string.feed_updated else R.string.feed_stale, text
     )
 }

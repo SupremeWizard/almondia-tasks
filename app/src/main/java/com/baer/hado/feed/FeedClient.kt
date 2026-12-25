@@ -30,7 +30,9 @@ class FeedClient(
         return try {
             client.newCall(request).execute().use { response ->
                 when {
-                    response.code == 401 || response.code == 403 -> Answer(FeedStatus.BAD_TOKEN)
+                    response.code == 401 -> Answer(FeedStatus.BAD_TOKEN)
+                    // 403 comes from the proxy in front of the app: away from home, without the VPN.
+                    response.code == 403 -> Answer(FeedStatus.UNREACHABLE)
                     response.code in 500..599 -> Answer(FeedStatus.UNREACHABLE)
                     !response.isSuccessful -> Answer(FeedStatus.NO_FEED)
                     else -> {

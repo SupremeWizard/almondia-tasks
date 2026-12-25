@@ -9,6 +9,7 @@ The People and Money widgets read one address each, about every 15 minutes and w
 - The token belongs to one profile, is made in the app's Settings and shown once. Store only its hash. It can be
   revoked there. It opens this one address and nothing else, and never makes a session.
 - No or bad token: 401 as JSON. Never a redirect to a sign-in page (the widget does not follow redirects).
+- 403 is read as "away from home": the proxy sends it outside the home network and the VPN. Don't use it for tokens.
 - `Cache-Control: no-store`. The answer must stay under 512 KB.
 - The address must answer without a browser sign-in in front of it, on the home network and the VPN only.
 

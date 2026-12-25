@@ -45,22 +45,24 @@ import java.time.format.FormatStyle
 class PeopleWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
-        // Read so that a new render stamp redraws a running session.
-        currentState<Preferences>()
         FeedWidgetTheme { Content() }
     }
 
     @Composable
     private fun Content() {
+        // Read so that a new render stamp redraws a running session (see FeedWidgetTheme).
+        currentState<Preferences>()
         val context = LocalContext.current
         val store = FeedStore(context)
         val name = context.getString(R.string.widget_people_name)
         val address = store.address(FeedKind.PEOPLE)
         val feed = store.json(FeedKind.PEOPLE)?.let(FeedParser::people)
+            // Without a day of its own, the list is for the day it was read.
+            ?.let { if (it.date == null) it.copy(date = fetchDay(store, FeedKind.PEOPLE)) else it }
         FeedWidgetFrame {
             FeedHeader(
                 title = name,
-                line = if (feed != null) updatedLine(context, store, FeedKind.PEOPLE, name) else null,
+                line = if (feed != null) updatedLine(context, store, FeedKind.PEOPLE) else null,
                 open = if (store.isSetUp(FeedKind.PEOPLE)) openPage(address, "/")
                 else androidx.glance.appwidget.action.actionStartActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE))
             ) {
@@ -78,7 +80,7 @@ class PeopleWidget : GlanceAppWidget() {
         }
     }
 
-    private fun isToday(feed: PeopleFeed, today: LocalDate) = feed.date == null || feed.date == today
+    private fun isToday(feed: PeopleFeed, today: LocalDate) = feed.date == today
 
     @Composable
     private fun PeopleList(feed: PeopleFeed, today: LocalDate, address: String) {
@@ -88,7 +90,7 @@ class PeopleWidget : GlanceAppWidget() {
                 item {
                     // Yesterday's people must never pass for today's.
                     FeedText(
-                        context.getString(R.string.people_from_day, DateTimeFormatter.ofPattern("EEEE, MMM d").format(feed.date)),
+                        context.getString(R.string.people_from_day, feed.date?.let(DateTimeFormatter.ofPattern("EEEE, MMM d")::format).orEmpty()),
                         13.sp, GlanceTheme.colors.error, medium = true, modifier = GlanceModifier.padding(bottom = 6.dp)
                     )
                 }

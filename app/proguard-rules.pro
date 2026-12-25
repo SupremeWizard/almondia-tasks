@@ -38,6 +38,8 @@
 
 # Glance
 -keep class androidx.glance.** { *; }
+# Widgets are found by class: two merged into one would draw as each other
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget
 
 # OkHttp (prevent R8 from stripping platform classes)
 -dontwarn okhttp3.internal.platform.**

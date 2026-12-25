@@ -34,7 +34,7 @@ class FeedStore(private val context: Context) {
     fun isSetUp(kind: FeedKind): Boolean = FeedAddress.normalize(address(kind)) != null && hasToken(kind)
 
     /** A null [token] keeps the saved one. A new address drops the old answer. */
-    fun save(kind: FeedKind, address: String, token: String?) {
+    fun save(kind: FeedKind, address: String, token: String?) = synchronized(LOCK) {
         val changed = address != address(kind)
         prefs.edit().apply {
             putString(kind.key("address"), address)
@@ -43,17 +43,29 @@ class FeedStore(private val context: Context) {
         }.apply()
     }
 
-    fun disconnect(kind: FeedKind) {
+    fun disconnect(kind: FeedKind) = synchronized(LOCK) {
         prefs.edit().apply { listOf("token", "json", "status", "at").forEach { remove(kind.key(it)) } }.apply()
     }
 
-    fun json(kind: FeedKind): String? = prefs.getString(kind.key("json"), null)
+    /** The last answer; never one from a feed that is no longer set up. */
+    fun json(kind: FeedKind): String? = if (isSetUp(kind)) prefs.getString(kind.key("json"), null) else null
     fun fetchedAt(kind: FeedKind): Long = prefs.getLong(kind.key("at"), 0L)
     fun status(kind: FeedKind): FeedStatus {
         if (!isSetUp(kind)) return FeedStatus.NOT_SET_UP
         val saved = prefs.getString(kind.key("status"), null)
         return FeedStatus.entries.firstOrNull { it.name == saved } ?: FeedStatus.OK
     }
+
+    /**
+     * Saves what a read with [address] and [token] brought, unless either was changed or removed meanwhile:
+     * a late answer must not bring back names or balances after the token is removed.
+     */
+    internal fun saveRead(kind: FeedKind, address: String, token: String, answer: FeedClient.Answer): Boolean =
+        synchronized(LOCK) {
+            if (FeedAddress.normalize(address(kind)) != address || token(kind) != token) return false
+            if (answer.json != null) saveAnswer(kind, answer.json) else saveFailure(kind, answer.status)
+            true
+        }
 
     fun saveAnswer(kind: FeedKind, json: String, at: Long = System.currentTimeMillis()) {
         prefs.edit().putString(kind.key("json"), json).putLong(kind.key("at"), at)
@@ -79,6 +91,7 @@ class FeedStore(private val context: Context) {
 
     companion object {
         const val PREFS_NAME = "almond5_feeds"
+        private val LOCK = Any()
 
         @Volatile
         private var opened: SharedPreferences? = null

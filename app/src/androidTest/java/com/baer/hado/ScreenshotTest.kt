@@ -434,20 +434,21 @@ class ScreenshotTest {
     // --- People and Money widgets (made-up data) ---
 
     @Test
-    fun t60_peopleLight() = feedShot("60_people_light", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(5))
+    fun t60_peopleLight() = feedShot("60_people_light", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(5), expect = listOf("Dana Levin", "The book from October", "Updated"))
 
     @Test
-    fun t61_peopleDark() = feedShot("61_people_dark", ThemeMode.DARK, FeedKind.PEOPLE, samplePeople(5))
+    fun t61_peopleDark() = feedShot("61_people_dark", ThemeMode.DARK, FeedKind.PEOPLE, samplePeople(5), expect = listOf("Dana Levin"))
 
     @Test
-    fun t62_peopleNobody() = feedShot("62_people_nobody", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(0))
+    fun t62_peopleNobody() = feedShot("62_people_nobody", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(0), expect = listOf("Nobody on today"), reject = listOf("Dana Levin"))
 
     @Test
     fun t63_peopleOldDay() =
-        feedShot("63_people_old_day", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(3, LocalDate.now().minusDays(1)), FeedStatus.UNREACHABLE)
+        feedShot("63_people_old_day", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(3, LocalDate.now().minusDays(1)), FeedStatus.UNREACHABLE,
+            expect = listOf("These are from", "Can't update"))
 
     @Test
-    fun t64_peopleNotSetUp() = feedShot("64_people_not_set_up", ThemeMode.LIGHT, FeedKind.PEOPLE, null, FeedStatus.NOT_SET_UP)
+    fun t64_peopleNotSetUp() = feedShot("64_people_not_set_up", ThemeMode.LIGHT, FeedKind.PEOPLE, null, FeedStatus.NOT_SET_UP, expect = listOf("Set up"), reject = listOf("Dana Levin"))
 
     @Test
     fun t65_netWorthLight() = feedShot("65_net_worth_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.NET_WORTH)
@@ -460,10 +461,12 @@ class ScreenshotTest {
 
     @Test
     fun t68_portfolioDarkHidden() =
-        feedShot("68_portfolio_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12), view = MoneyView.PORTFOLIO, hide = true)
+        feedShot("68_portfolio_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12), view = MoneyView.PORTFOLIO, hide = true,
+            expect = listOf(com.baer.hado.feed.MoneyFormat.HIDDEN), reject = listOf("$632,145"))
 
     @Test
-    fun t69_moneyRefusedToken() = feedShot("69_money_bad_token", ThemeMode.DARK, FeedKind.MONEY, null, FeedStatus.BAD_TOKEN)
+    fun t69_moneyRefusedToken() = feedShot("69_money_bad_token", ThemeMode.DARK, FeedKind.MONEY, null, FeedStatus.BAD_TOKEN,
+        expect = listOf("accept the widget token"), reject = listOf("$632,145"))
 
     /** The tabs and the eye, tapped on the placed widget. Logged as "feed tap". */
     @Test
@@ -475,7 +478,10 @@ class ScreenshotTest {
             Log.i(TAG, "feed tap portfolio tab: " + if (switched) "PASS" else "FAIL")
             capture("71_money_after_tab")
             device.findObject(By.desc("Hide amounts"))?.click()
-            val hidden = waitForText(widgetView, com.baer.hado.feed.MoneyFormat.HIDDEN)
+            var hidden = waitForText(widgetView, com.baer.hado.feed.MoneyFormat.HIDDEN)
+            // And they stay hidden once Glance's own session has drawn too.
+            Thread.sleep(4000)
+            hidden = hidden && !onWidget(widgetView, "$632,145")
             Log.i(TAG, "feed tap hide amounts: " + if (hidden && FeedStore(context).hideAmounts) "PASS" else "FAIL")
             capture("72_money_after_eye")
             FeedStore(context).hideAmounts = false
@@ -526,7 +532,8 @@ class ScreenshotTest {
 
     private fun feedShot(
         name: String, mode: ThemeMode, kind: FeedKind, json: String?, status: FeedStatus = FeedStatus.OK,
-        view: MoneyView? = null, hide: Boolean = false, afterCapture: ((android.view.View) -> Unit)? = null
+        view: MoneyView? = null, hide: Boolean = false, expect: List<String> = emptyList(), reject: List<String> = emptyList(),
+        afterCapture: ((android.view.View) -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val store = FeedStore(context)
@@ -535,11 +542,12 @@ class ScreenshotTest {
         if (json != null) store.saveAnswer(kind, json)
         if (status != FeedStatus.OK && status != FeedStatus.NOT_SET_UP) store.saveFailure(kind, status)
         store.hideAmounts = hide
+        val placed = kind in feedWidgetIds
         val appWidgetId = feedWidgetIds.getOrPut(kind) {
             bindProvider(if (kind == FeedKind.PEOPLE) PeopleWidgetReceiver::class.java else MoneyWidgetReceiver::class.java)
         }
         // Binding starts a real read of the made-up address; put the sample back after it has failed.
-        Thread.sleep(1500)
+        if (!placed) Thread.sleep(8000)
         if (json != null) store.saveAnswer(kind, json)
         if (status != FeedStatus.OK && status != FeedStatus.NOT_SET_UP) store.saveFailure(kind, status)
         val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
@@ -579,6 +587,20 @@ class ScreenshotTest {
                 val failed = tree.contains("Can't show content") || tree.contains("can't show", ignoreCase = true)
                 Log.i(TAG, "widget render $name: rows=$rows errorView=$failed " + if (!failed) "PASS" else "FAIL")
             }
+            val missing = expect.filterNot { onWidget(hosted!!, it) }
+            val left = reject.filter { onWidget(hosted!!, it) }
+            // The widget's own background, between its edge and the header.
+            var x = 0
+            var y = 0
+            instrumentation.runOnMainSync {
+                val at = IntArray(2)
+                hosted!!.getLocationOnScreen(at)
+                x = at[0] + hosted!!.width / 2
+                y = at[1] + (6 * density).toInt()
+            }
+            val dark = instrumentation.uiAutomation.takeScreenshot()?.let { Color.luminance(it.getPixel(x, y)) < 0.4f }
+            val themed = dark == (mode == ThemeMode.DARK)
+            Log.i(TAG, "feed content $name: missing=$missing left=$left dark=$dark " + if (missing.isEmpty() && left.isEmpty() && themed) "PASS" else "FAIL")
             afterCapture?.invoke(hosted!!)
         }
     }
@@ -590,12 +612,16 @@ class ScreenshotTest {
         device.click(at.centerX(), at.centerY())
     }
 
+    private fun onWidget(view: android.view.View, text: String): Boolean {
+        var found = false
+        instrumentation.runOnMainSync { found = dumpTree(view, 0).contains(text) }
+        return found
+    }
+
     private fun waitForText(view: android.view.View, text: String): Boolean {
         repeat(20) {
             Thread.sleep(500)
-            var found = false
-            instrumentation.runOnMainSync { found = dumpTree(view, 0).contains(text) }
-            if (found) return true
+            if (onWidget(view, text)) return true
         }
         return false
     }
@@ -976,7 +1002,7 @@ class ScreenshotTest {
         append("  ".repeat(depth)).append(view.javaClass.simpleName)
             .append(" ").append(view.width).append("x").append(view.height)
         if (view is android.widget.AdapterView<*>) append(" adapterCount=").append(view.adapter?.count)
-        if (view is android.widget.TextView) append(" \"").append(view.text.take(40)).append("\"")
+        if (view is android.widget.TextView) append(" \"").append(view.text.take(80)).append("\"")
         append("\n")
         if (view is ViewGroup && depth < 14) {
             for (i in 0 until view.childCount) append(dumpTree(view.getChildAt(i), depth + 1))

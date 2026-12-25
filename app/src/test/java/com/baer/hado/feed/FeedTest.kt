@@ -185,6 +185,7 @@ class FeedTest {
     @Test
     fun `each failure says what is wrong`() {
         assertEquals(FeedStatus.BAD_TOKEN, answer(401, "{}").first.status)
+        assertEquals(FeedStatus.UNREACHABLE, answer(403, "Forbidden").first.status)
         assertEquals(FeedStatus.NO_FEED, answer(404, "{}").first.status)
         assertEquals(FeedStatus.UNREACHABLE, answer(502, "bad gateway").first.status)
         assertEquals(FeedStatus.NO_FEED, answer(200, "<html>sign in</html>").first.status)
