@@ -606,48 +606,48 @@ class ScreenshotTest {
         val events = listOf("Coffee", "Trail planning", "Weekly sync", null, "Lunch at the harbor")
         val filler = if (long) " and a good deal more detail that keeps going".repeat(4) else ""
         val people = (0 until count).map { i ->
-            mapOf(
+            mapOf<String, Any?>(
                 "id" to java.util.UUID(0, i + 1L).toString(),
                 "name" to names[i % names.size] + if (i >= names.size) " ${i + 1}" else "",
                 "at" to if (i % 5 == 3) null else day.atTime(9 + i % 9, 30).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString(),
                 "event" to events[i % events.size],
                 "ask" to when (i % 5) {
-                    0 -> listOf(mapOf("kind" to "ask", "text" to "How the move to the new place went$filler"), mapOf("kind" to "owe", "text" to "The book from October$filler"))
-                    1 -> listOf(mapOf("kind" to "owe", "text" to "The trail map and the list of what everyone brings on the trip in June$filler"))
-                    2 -> listOf(mapOf("kind" to "reply", "text" to "Re: agenda for Thursday$filler"))
-                    else -> emptyList()
+                    0 -> listOf(mapOf<String, Any?>("kind" to "ask", "text" to "How the move to the new place went$filler"), mapOf<String, Any?>("kind" to "owe", "text" to "The book from October$filler"))
+                    1 -> listOf(mapOf<String, Any?>("kind" to "owe", "text" to "The trail map and the list of what everyone brings on the trip in June$filler"))
+                    2 -> listOf(mapOf<String, Any?>("kind" to "reply", "text" to "Re: agenda for Thursday$filler"))
+                    else -> emptyList<Map<String, Any?>>()
                 },
                 "know" to when {
-                    long -> (1..3).map { mapOf("text" to "Something worth knowing, number $it$filler") }
-                    i % 5 == 0 -> listOf(mapOf("text" to "Starts a new role on Monday"), mapOf("text" to "Birthday in 3 days"))
-                    i % 5 == 4 -> listOf(mapOf("text" to "Prefers a quiet table"))
-                    else -> emptyList()
+                    long -> (1..3).map { mapOf<String, Any?>("text" to "Something worth knowing, number $it$filler") }
+                    i % 5 == 0 -> listOf(mapOf<String, Any?>("text" to "Starts a new role on Monday"), mapOf<String, Any?>("text" to "Birthday in 3 days"))
+                    i % 5 == 4 -> listOf(mapOf<String, Any?>("text" to "Prefers a quiet table"))
+                    else -> emptyList<Map<String, Any?>>()
                 },
                 "private" to if (i % 5 == 1) 1 else 0
             )
         }
-        return gson.toJson(mapOf("v" to 1, "date" to day.toString(), "people" to people))
+        return gson.toJson(mapOf<String, Any?>("v" to 1, "date" to day.toString(), "people" to people))
     }
 
     private fun sampleMoney(positions: Int): String {
         val today = LocalDate.now()
         val points = (0..89).map { i ->
             val wave = Math.sin(i / 7.0) * 900_000 + i * 45_000
-            mapOf("on" to today.minusDays(89L - i).toString(), "net" to 120_000_000 + wave.toLong())
+            mapOf<String, Any?>("on" to today.minusDays(89L - i).toString(), "net" to 120_000_000 + wave.toLong())
         }
         val net = points.last()["net"] as Long
         return gson.toJson(
-            mapOf(
+            mapOf<String, Any?>(
                 "v" to 1,
-                "worth" to mapOf(
+                "worth" to mapOf<String, Any?>(
                     "net" to net, "assets" to net + 41_250_000, "debts" to 41_250_000, "points" to points,
-                    "groups" to listOf("Cash", "Investments", "Retirement", "Property").mapIndexed { i, n -> mapOf("name" to n, "value" to 9_000_000L * (i + 1)) } +
-                        listOf(mapOf("name" to "Cards", "value" to 1_250_000, "owed" to true), mapOf("name" to "Mortgage", "value" to 40_000_000, "owed" to true))
+                    "groups" to listOf("Cash", "Investments", "Retirement", "Property").mapIndexed { i, n -> mapOf<String, Any?>("name" to n, "value" to 9_000_000L * (i + 1)) } +
+                        listOf(mapOf<String, Any?>("name" to "Cards", "value" to 1_250_000, "owed" to true), mapOf<String, Any?>("name" to "Mortgage", "value" to 40_000_000, "owed" to true))
                 ),
-                "portfolio" to mapOf(
+                "portfolio" to mapOf<String, Any?>(
                     "value" to 63_214_500, "dayChange" to -412_300, "dayPct" to -0.0065, "gain" to 9_120_000, "gainPct" to 0.1686,
                     "positions" to (1..positions).map {
-                        mapOf("ticker" to "TST$it", "name" to "Sample Total Market Index Fund $it", "value" to 9_000_000L / it, "dayPct" to if (it % 3 == 0) -0.011 else 0.004 * it)
+                        mapOf<String, Any?>("ticker" to "TST$it", "name" to "Sample Total Market Index Fund $it", "value" to 9_000_000L / it, "dayPct" to if (it % 3 == 0) -0.011 else 0.004 * it)
                     },
                     "more" to 7
                 )
