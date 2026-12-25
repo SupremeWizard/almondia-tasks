@@ -30,7 +30,13 @@ data class AskLine(val kind: AskKind, val text: String)
 
 enum class AskKind { ASK, OWE, REPLY }
 
-data class MoneyFeed(val worth: WorthFeed?, val portfolio: PortfolioFeed?)
+/** [homeSent] is false for a Money version from before the Home view: its answer has no "home" at all. */
+data class MoneyFeed(
+    val worth: WorthFeed?,
+    val portfolio: PortfolioFeed?,
+    val home: HomeFeed? = null,
+    val homeSent: Boolean = false
+)
 
 /** Amounts are in cents. */
 data class WorthFeed(
@@ -55,6 +61,45 @@ data class PortfolioFeed(
     val more: Int
 )
 
+/** Money's Home page for a phone: the checking balance, how far it holds, and what is coming up. */
+data class HomeFeed(
+    val checking: String?,
+    val balance: Long,
+    val at: Instant?,
+    /** How many days ahead Money looks. */
+    val horizon: Int?,
+    /** The least the checking account should hold. */
+    val minimum: Long?,
+    val lowest: HomePoint?,
+    val needsTransfer: Boolean,
+    /** The lowest balance of each day ahead. */
+    val points: List<HomePoint>,
+    val transfers: List<HomeTransfer>,
+    val onTheWay: List<HomeArrival>,
+    val coming: List<HomeRow>,
+    val more: Int,
+    /** How many things Money wants looked at; the feed sends only the count. */
+    val attention: Int
+)
+
+data class HomePoint(val on: LocalDate, val amount: Long)
+
+/** A transfer Money suggests, still to be made. */
+data class HomeTransfer(val from: String, val amount: Long, val sendOn: LocalDate?, val neededOn: LocalDate?, val late: Boolean)
+
+/** A transfer already sent that has not reached checking. */
+data class HomeArrival(val from: String, val amount: Long, val expectedOn: LocalDate?, val overdue: Boolean)
+
+/** One payment or deposit ahead. [amount] is negative for money out; [balance] is what checking holds after it. */
+data class HomeRow(
+    val on: LocalDate,
+    val label: String,
+    val amount: Long,
+    val balance: Long?,
+    val transfer: Boolean,
+    val estimate: Boolean
+)
+
 data class PositionFeed(val ticker: String?, val name: String, val value: Long, val dayPct: Double?)
 
 /** Net worth now against an earlier day. */
@@ -65,6 +110,9 @@ object FeedParser {
     const val MAX_LINES = 3
     const val MAX_POSITIONS = 25
     const val MAX_GROUPS = 12
+    const val MAX_POINTS = 120
+    const val MAX_TRANSFERS = 5
+    const val MAX_COMING = 25
     private const val MAX_TEXT = 140
 
     private val ID = Regex("[0-9a-fA-F-]{1,64}")
@@ -138,7 +186,57 @@ object FeedParser {
                 more = (p.long("more") ?: 0).coerceIn(0, 9999).toInt() + (positions.size - MAX_POSITIONS).coerceAtLeast(0)
             )
         }
-        return if (worth == null && portfolio == null) null else MoneyFeed(worth, portfolio)
+        val home = root["home"].obj()?.let { homePart(it) }
+        return if (worth == null && portfolio == null && home == null) null
+        else MoneyFeed(worth, portfolio, home, homeSent = root.has("home"))
+    }
+
+    private fun homePart(h: JsonObject): HomeFeed? {
+        val checking = h["checking"].obj() ?: return null
+        val coming = h.array("coming").orEmpty().mapNotNull { it.obj() }.mapNotNull { r ->
+            HomeRow(
+                on = r.day("on") ?: return@mapNotNull null,
+                label = r.text("label") ?: return@mapNotNull null,
+                amount = r.long("amount") ?: return@mapNotNull null,
+                balance = r.long("balance"),
+                transfer = r.text("kind") == "transfer",
+                estimate = r.flag("estimate")
+            )
+        }
+        return HomeFeed(
+            checking = checking.text("name"),
+            balance = checking.long("balance") ?: return null,
+            at = checking.text("at")?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() },
+            horizon = h.long("horizon")?.takeIf { it in 1..730 }?.toInt(),
+            minimum = h.long("minimum"),
+            lowest = h["lowest"].obj()?.let { l ->
+                HomePoint(l.day("on") ?: return@let null, l.long("amount") ?: return@let null)
+            },
+            needsTransfer = h.flag("needsTransfer"),
+            points = h.array("points").orEmpty().mapNotNull { it.obj() }.mapNotNull { p ->
+                HomePoint(p.day("on") ?: return@mapNotNull null, p.long("low") ?: return@mapNotNull null)
+            }.sortedBy { it.on }.take(MAX_POINTS),
+            transfers = h.array("transfers").orEmpty().mapNotNull { it.obj() }.mapNotNull { t ->
+                HomeTransfer(
+                    from = t.text("from") ?: return@mapNotNull null,
+                    amount = t.long("amount") ?: return@mapNotNull null,
+                    sendOn = t.day("sendOn"),
+                    neededOn = t.day("neededOn"),
+                    late = t.flag("late")
+                )
+            }.take(MAX_TRANSFERS),
+            onTheWay = h.array("onTheWay").orEmpty().mapNotNull { it.obj() }.mapNotNull { t ->
+                HomeArrival(
+                    from = t.text("from") ?: return@mapNotNull null,
+                    amount = t.long("amount") ?: return@mapNotNull null,
+                    expectedOn = t.day("expectedOn"),
+                    overdue = t.flag("overdue")
+                )
+            }.take(MAX_TRANSFERS),
+            coming = coming.take(MAX_COMING),
+            more = (h.long("more") ?: 0).coerceIn(0, 9999).toInt() + (coming.size - MAX_COMING).coerceAtLeast(0),
+            attention = (h.long("attention") ?: 0).coerceIn(0, 99).toInt()
+        )
     }
 
     /** Change of the net worth over about [days] days, or since the first saved day when there are fewer. */

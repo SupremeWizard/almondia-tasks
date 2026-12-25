@@ -4,7 +4,7 @@
     <string name="widget_people_name">People</string>
     <string name="widget_people_description">Today\'s people, with what to know and what to ask</string>
     <string name="widget_money_name">Money</string>
-    <string name="widget_money_description">Net worth and portfolio</string>
+    <string name="widget_money_description">Checking, net worth and portfolio</string>
 
     <string name="feed_not_set_up">Connect %1$s to see it here.</string>
     <string name="feed_bad_token">%1$s didn\'t accept the widget token. Create a new one in its settings.</string>
@@ -44,6 +44,36 @@
     </plurals>
     <string name="people_nothing_noted">Nothing noted yet</string>
 
+    <string name="money_home">Home</string>
+    <string name="money_checking">Checking</string>
+    <string name="money_as_of">as of %1$s</string>
+    <string name="money_home_short">Without a transfer, checking falls to %1$s on %2$s.</string>
+    <string name="money_home_short_hidden">Without a transfer, checking runs low on %1$s.</string>
+    <plurals name="money_home_covered">
+        <item quantity="one">Covered for the next %1$d day. The lowest point is %2$s on %3$s.</item>
+        <item quantity="other">Covered for the next %1$d days. The lowest point is %2$s on %3$s.</item>
+    </plurals>
+    <plurals name="money_home_covered_hidden">
+        <item quantity="one">Covered for the next %1$d day.</item>
+        <item quantity="other">Covered for the next %1$d days.</item>
+    </plurals>
+    <string name="money_home_trend">Checking over the days ahead</string>
+    <plurals name="money_home_attention">
+        <item quantity="one">%1$d thing needs a look in Money</item>
+        <item quantity="other">%1$d things need a look in Money</item>
+    </plurals>
+    <string name="money_home_transfers">Transfers to make</string>
+    <string name="money_home_from">From %1$s</string>
+    <string name="money_home_send_by">Send by %1$s</string>
+    <string name="money_home_send_late">Send now, needed %1$s</string>
+    <string name="money_home_on_the_way">On the way</string>
+    <string name="money_home_expected">Expected %1$s</string>
+    <string name="money_home_expected_late">Expected %1$s, not seen yet</string>
+    <string name="money_home_coming">Coming up</string>
+    <string name="money_home_nothing">Nothing is expected yet</string>
+    <string name="money_home_estimate">%1$s, estimate</string>
+    <string name="money_no_home">This Money version doesn\'t send the Home view yet</string>
+    <string name="money_no_checking">No checking balance yet</string>
     <string name="money_net_worth">Net worth</string>
     <string name="money_portfolio">Portfolio</string>
     <string name="money_since">since %1$s</string>

@@ -3,6 +3,7 @@ package com.baer.hado.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -47,17 +48,22 @@ import com.baer.hado.R
 import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedParser
 import com.baer.hado.feed.FeedStore
+import com.baer.hado.feed.HomeFeed
+import com.baer.hado.feed.HomeRow
 import com.baer.hado.feed.MoneyFormat
 import com.baer.hado.feed.PortfolioFeed
 import com.baer.hado.feed.PositionFeed
 import com.baer.hado.feed.WorthFeed
-import com.baer.hado.feed.WorthPoint
+import androidx.glance.unit.ColorProvider
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
-enum class MoneyView { NET_WORTH, PORTFOLIO }
+enum class MoneyView { HOME, NET_WORTH, PORTFOLIO }
 
-/** Net worth and Portfolio, switched with the two tabs at the top. */
+/** Home (the checking account and what is coming up), Net worth and Portfolio, switched with the tabs at the top. */
 class MoneyWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
@@ -68,13 +74,15 @@ class MoneyWidget : GlanceAppWidget() {
     private fun Content() {
         // Also what redraws a running session on a new render stamp (see FeedWidgetTheme).
         val saved = currentState<Preferences>()[FeedWidgetKeys.MONEY_VIEW_KEY]
-        val view = MoneyView.entries.firstOrNull { it.name == saved } ?: MoneyView.NET_WORTH
         val context = LocalContext.current
         val store = FeedStore(context)
         val name = context.getString(R.string.widget_money_name)
         val address = store.address(FeedKind.MONEY)
         val feed = store.json(FeedKind.MONEY)?.let(FeedParser::money)
         val hidden = store.hideAmounts
+        // Until a tab is picked: Home, as in Money itself, once Money sends it.
+        val view = MoneyView.entries.firstOrNull { it.name == saved }
+            ?: if (feed?.home != null) MoneyView.HOME else MoneyView.NET_WORTH
         FeedWidgetFrame {
             FeedHeader(
                 title = name,
@@ -95,8 +103,10 @@ class MoneyWidget : GlanceAppWidget() {
                 FeedProblem(FeedKind.MONEY, store.status(FeedKind.MONEY), name)
             } else {
                 Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    Tab(R.string.money_home, MoneyView.HOME, view)
+                    Spacer(GlanceModifier.width(6.dp))
                     Tab(R.string.money_net_worth, MoneyView.NET_WORTH, view)
-                    Spacer(GlanceModifier.width(8.dp))
+                    Spacer(GlanceModifier.width(6.dp))
                     Tab(R.string.money_portfolio, MoneyView.PORTFOLIO, view)
                 }
                 val refresh = actionRunCallback<RefreshFeedsAction>()
@@ -105,6 +115,11 @@ class MoneyWidget : GlanceAppWidget() {
                 val dayLabel = if (day == null || day == LocalDate.now()) context.getString(R.string.money_today)
                 else context.getString(R.string.money_on_day, DateTimeFormatter.ofPattern("MMM d").format(day))
                 when (view) {
+                    MoneyView.HOME -> feed.home?.let { Home(it, hidden, openPage(address, "/")) }
+                        ?: FeedMessage(
+                            context.getString(if (feed.homeSent) R.string.money_no_checking else R.string.money_no_home),
+                            null, refresh
+                        )
                     MoneyView.NET_WORTH -> feed.worth?.let { NetWorth(it, hidden, openPage(address, "/net-worth")) }
                         ?: FeedMessage(context.getString(R.string.money_no_worth), null, refresh)
                     MoneyView.PORTFOLIO -> feed.portfolio?.let { Portfolio(it, dayLabel, hidden, openPage(address, "/portfolio")) }
@@ -152,7 +167,7 @@ class MoneyWidget : GlanceAppWidget() {
                     }
                     if (worth.points.size > 1) {
                         Image(
-                            provider = ImageProvider(sparkline(worth.points)),
+                            provider = ImageProvider(sparkline(worth.points.map { it.on to it.net })),
                             contentDescription = context.getString(R.string.money_trend),
                             contentScale = ContentScale.FillBounds,
                             modifier = GlanceModifier.fillMaxWidth().height(64.dp).padding(top = 6.dp),
@@ -174,6 +189,168 @@ class MoneyWidget : GlanceAppWidget() {
                 items(worth.groups) { AmountRow(it.name, MoneyFormat.amount(if (it.owed) -it.value else it.value, hidden), false, open) }
             }
         }
+    }
+
+    @Composable
+    private fun Home(home: HomeFeed, hidden: Boolean, open: Action) {
+        val context = LocalContext.current
+        val colors = GlanceTheme.colors
+        val good = changeColor(1.0)
+        val weekDay = DateTimeFormatter.ofPattern("EEE, MMM d")
+        val shortDay = DateTimeFormatter.ofPattern("MMM d")
+        val lowest = home.lowest
+        val horizon = home.horizon
+        val verdict: Pair<String, ColorProvider>? = if (lowest == null) {
+            null
+        } else if (home.needsTransfer) {
+            Pair(
+                if (hidden) context.getString(R.string.money_home_short_hidden, weekDay.format(lowest.on))
+                else context.getString(R.string.money_home_short, MoneyFormat.amount(lowest.amount), weekDay.format(lowest.on)),
+                colors.error
+            )
+        } else if (horizon == null) {
+            null
+        } else {
+            Pair(
+                if (hidden) context.resources.getQuantityString(R.plurals.money_home_covered_hidden, horizon, horizon)
+                else context.resources.getQuantityString(
+                    R.plurals.money_home_covered, horizon, horizon, MoneyFormat.amount(lowest.amount), shortDay.format(lowest.on)
+                ),
+                good
+            )
+        }
+        LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+            item {
+                Column(modifier = GlanceModifier.fillMaxWidth().clickable(open)) {
+                    FeedText(home.checking ?: context.getString(R.string.money_checking), 12.sp, colors.onSurfaceVariant)
+                    FeedText(MoneyFormat.amount(home.balance, hidden), 28.sp, colors.onSurface, medium = true)
+                    if (home.at != null) {
+                        FeedText(context.getString(R.string.money_as_of, dayTime(home.at)), 12.sp, colors.onSurfaceVariant)
+                    }
+                    if (verdict != null) {
+                        FeedText(verdict.first, 13.sp, verdict.second, maxLines = 3, modifier = GlanceModifier.padding(top = 4.dp))
+                    }
+                    if (home.points.size > 1) {
+                        Image(
+                            provider = ImageProvider(sparkline(home.points.map { it.on to it.amount }, home.minimum)),
+                            contentDescription = context.getString(R.string.money_home_trend),
+                            contentScale = ContentScale.FillBounds,
+                            modifier = GlanceModifier.fillMaxWidth().height(64.dp).padding(top = 6.dp),
+                            colorFilter = ColorFilter.tint(if (home.needsTransfer) colors.error else colors.primary)
+                        )
+                    }
+                    Spacer(GlanceModifier.height(4.dp))
+                }
+            }
+            if (home.attention > 0) {
+                item {
+                    FeedText(
+                        context.resources.getQuantityString(R.plurals.money_home_attention, home.attention, home.attention),
+                        13.sp, colors.primary, medium = true,
+                        modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 4.dp)
+                    )
+                }
+            }
+            if (home.transfers.isNotEmpty()) {
+                item { Heading(context.getString(R.string.money_home_transfers)) }
+                items(home.transfers) { t ->
+                    val late = t.late
+                    val needed = t.neededOn
+                    val send = t.sendOn
+                    val line = when {
+                        late && needed != null -> context.getString(R.string.money_home_send_late, shortDay.format(needed))
+                        send != null -> context.getString(R.string.money_home_send_by, weekDay.format(send))
+                        else -> null
+                    }
+                    FlowRow(
+                        context.getString(R.string.money_home_from, t.from), line, if (late) colors.error else colors.onSurfaceVariant,
+                        MoneyFormat.amount(t.amount, hidden), colors.onSurface, null, colors.onSurfaceVariant, open
+                    )
+                }
+            }
+            if (home.onTheWay.isNotEmpty()) {
+                item { Heading(context.getString(R.string.money_home_on_the_way)) }
+                items(home.onTheWay) { t ->
+                    val line = t.expectedOn?.let {
+                        context.getString(
+                            if (t.overdue) R.string.money_home_expected_late else R.string.money_home_expected, weekDay.format(it)
+                        )
+                    }
+                    FlowRow(
+                        context.getString(R.string.money_home_from, t.from), line, if (t.overdue) colors.error else colors.onSurfaceVariant,
+                        MoneyFormat.amount(t.amount, hidden), colors.onSurface, null, colors.onSurfaceVariant, open
+                    )
+                }
+            }
+            item { Heading(context.getString(R.string.money_home_coming)) }
+            if (home.coming.isEmpty()) {
+                item {
+                    FeedText(
+                        context.getString(R.string.money_home_nothing), 13.sp, colors.onSurfaceVariant,
+                        modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 4.dp)
+                    )
+                }
+            }
+            items(home.coming) { row -> ComingRow(row, home.minimum, hidden, weekDay, good, open) }
+            if (home.more > 0) {
+                item {
+                    FeedText(
+                        context.getString(R.string.money_more, home.more), 13.sp, colors.primary, medium = true,
+                        modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ComingRow(row: HomeRow, minimum: Long?, hidden: Boolean, day: DateTimeFormatter, good: ColorProvider, open: Action) {
+        val context = LocalContext.current
+        val colors = GlanceTheme.colors
+        val on = day.format(row.on)
+        FlowRow(
+            title = row.label,
+            line = if (row.estimate) context.getString(R.string.money_home_estimate, on) else on,
+            lineColor = colors.onSurfaceVariant,
+            amount = if (row.amount > 0) MoneyFormat.change(row.amount, hidden) else MoneyFormat.amount(row.amount, hidden),
+            amountColor = if (row.amount > 0) good else colors.onSurface,
+            // The balance after it; with amounts hidden a second row of dots says nothing.
+            under = row.balance?.takeIf { !hidden }?.let { MoneyFormat.amount(it) },
+            underColor = if (minimum != null && (row.balance ?: minimum) < minimum) colors.error else colors.onSurfaceVariant,
+            open = open
+        )
+    }
+
+    @Composable
+    private fun Heading(text: String) {
+        FeedText(text, 12.sp, GlanceTheme.colors.primary, medium = true, modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp))
+    }
+
+    /** What it is with a line under it on the left, the amount with a line under it on the right. */
+    @Composable
+    private fun FlowRow(
+        title: String, line: String?, lineColor: ColorProvider,
+        amount: String, amountColor: ColorProvider, under: String?, underColor: ColorProvider, open: Action
+    ) {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                FeedText(title, 14.sp, GlanceTheme.colors.onSurface, medium = true)
+                if (line != null) FeedText(line, 12.sp, lineColor)
+            }
+            Spacer(GlanceModifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                FeedText(amount, 14.sp, amountColor)
+                if (under != null) FeedText(under, 12.sp, underColor)
+            }
+        }
+    }
+
+    private fun dayTime(at: Instant): String {
+        val time = at.atZone(ZoneId.systemDefault())
+        return DateTimeFormatter.ofPattern("MMM d").format(time) + ", " + DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(time)
     }
 
     @Composable
@@ -255,19 +432,22 @@ class MoneyWidget : GlanceAppWidget() {
         else -> "${MoneyFormat.change(amount)} (${MoneyFormat.percent(pct)})"
     }
 
-    /** The trend as a white mask that the widget tints; by day, so gaps keep their width. */
-    private fun sparkline(points: List<WorthPoint>): Bitmap {
+    /**
+     * The trend as a white mask that the widget tints; by day, so gaps keep their width. [floor] is drawn as a
+     * dashed line and kept in view: for checking, how close the balance comes to its minimum.
+     */
+    private fun sparkline(points: List<Pair<LocalDate, Long>>, floor: Long? = null): Bitmap {
         val bitmap = Bitmap.createBitmap(SPARK_W, SPARK_H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val first = points.first().on.toEpochDay()
-        val span = (points.last().on.toEpochDay() - first).coerceAtLeast(1).toFloat()
-        val low = points.minOf { it.net }
-        val range = (points.maxOf { it.net } - low).toFloat()
+        val first = points.first().first.toEpochDay()
+        val span = (points.last().first.toEpochDay() - first).coerceAtLeast(1).toFloat()
+        val low = minOf(points.minOf { it.second }, floor ?: Long.MAX_VALUE)
+        val range = (maxOf(points.maxOf { it.second }, floor ?: Long.MIN_VALUE) - low).toFloat()
         val pad = 5f
-        fun x(p: WorthPoint) = pad + (p.on.toEpochDay() - first) / span * (SPARK_W - 2 * pad)
-        fun y(p: WorthPoint) = if (range <= 0f) SPARK_H / 2f else SPARK_H - pad - (p.net - low) / range * (SPARK_H - 2 * pad)
+        fun x(p: Pair<LocalDate, Long>) = pad + (p.first.toEpochDay() - first) / span * (SPARK_W - 2 * pad)
+        fun y(value: Long) = if (range <= 0f) SPARK_H / 2f else SPARK_H - pad - (value - low) / range * (SPARK_H - 2 * pad)
         val line = Path().apply {
-            points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p), y(p)) else lineTo(x(p), y(p)) }
+            points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p), y(p.second)) else lineTo(x(p), y(p.second)) }
         }
         val area = Path(line).apply {
             lineTo(x(points.last()), SPARK_H.toFloat())
@@ -277,6 +457,14 @@ class MoneyWidget : GlanceAppWidget() {
         canvas.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(0f, 0f, 0f, SPARK_H.toFloat(), 0x55FFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP)
         })
+        if (floor != null && range > 0f) {
+            canvas.drawLine(pad, y(floor), SPARK_W - pad, y(floor), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x99FFFFFF.toInt()
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                pathEffect = DashPathEffect(floatArrayOf(8f, 8f), 0f)
+            })
+        }
         canvas.drawPath(line, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             style = Paint.Style.STROKE

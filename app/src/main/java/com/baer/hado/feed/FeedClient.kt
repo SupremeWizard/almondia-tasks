@@ -33,7 +33,8 @@ class FeedClient(
                     response.code == 401 -> Answer(FeedStatus.BAD_TOKEN)
                     // 403 comes from the proxy in front of the app: away from home, without the VPN.
                     response.code == 403 -> Answer(FeedStatus.UNREACHABLE)
-                    response.code in 500..599 -> Answer(FeedStatus.UNREACHABLE)
+                    // 429: the app is holding this address off for a minute after wrong tokens. The next read tells.
+                    response.code == 429 || response.code in 500..599 -> Answer(FeedStatus.UNREACHABLE)
                     !response.isSuccessful -> Answer(FeedStatus.NO_FEED)
                     else -> {
                         val source = response.body?.source() ?: return Answer(FeedStatus.NO_FEED)

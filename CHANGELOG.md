@@ -5,6 +5,14 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.1-almond5.1] - 2026-12-24
+
+### Added
+- Money widget: a Home view beside Net worth and Portfolio, with the checking balance, whether it is covered for the days ahead or needs a transfer, the lowest point, transfers to make and on the way, and what is coming up with the balance after each payment. It is the first view once Money sends it; until then the tab says that Money has no Home view yet. The feed's new part is described in docs/WIDGET-FEEDS.md
+
+### Fixed
+- A feed that answers "too many tries" is shown as not reachable for now, instead of "no widget feed at this address"
+
 ## [1.6.0-almond5.1] - 2026-12-24
 
 ### Changed

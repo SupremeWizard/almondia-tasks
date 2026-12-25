@@ -489,6 +489,40 @@ class ScreenshotTest {
     )
 
     @Test
+    fun t76_homeLight() = feedShot("76_home_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME,
+        expect = listOf("Sample Checking", "$8,412", "Covered for the next 45 days", "Coming up", "Sample Electric"), reject = listOf("Transfers to make"))
+
+    @Test
+    fun t77_homeDarkNeedsTransfer() = feedShot("77_home_dark_transfer", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12, home = "short"), view = MoneyView.HOME,
+        expect = listOf("Without a transfer, checking falls to -$1,240", "2 things need a look", "Transfers to make", "From Sample Savings", "On the way"))
+
+    @Test
+    fun t78_homeHidden() = feedShot("78_home_hidden", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME, hide = true,
+        expect = listOf(com.baer.hado.feed.MoneyFormat.HIDDEN, "Covered for the next 45 days.", "Sample Electric"), reject = listOf("$8,412", "lowest point"))
+
+    @Test
+    fun t79_homeFromOlderMoney() = feedShot("79_home_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, home = "absent"), view = MoneyView.HOME,
+        expect = listOf("send the Home view yet"), reject = listOf("Coming up"))
+
+    /** No tab picked yet: Home when Money sends it, Net worth from a Money without it. */
+    @Test
+    fun t80_homeIsTheFirstView() {
+        feedShot("80_first_view_home", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = null, expect = listOf("Coming up"), reject = listOf("Breakdown"))
+        feedShot("81_first_view_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, home = "absent"), view = null, expect = listOf("Assets"), reject = listOf("Coming up"))
+    }
+
+    @Test
+    fun t82_homeTab() = feedShot(
+        "82_before_home_tab", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.PORTFOLIO,
+        afterCapture = { widgetView ->
+            tapText(widgetView, "Home")
+            val switched = waitForText(widgetView, "Coming up")
+            Log.i(TAG, "feed tap home tab: " + if (switched) "PASS" else "FAIL")
+            capture("83_after_home_tab")
+        }
+    )
+
+    @Test
     fun t73_moneySettingsLight() = feedSettingsShot("73_money_settings_light", ThemeMode.LIGHT, FeedKind.MONEY)
 
     @Test
@@ -501,11 +535,11 @@ class ScreenshotTest {
         store.save(FeedKind.PEOPLE, "https://people.example.com", "test")
         store.save(FeedKind.MONEY, "https://money.example.com", "test")
         store.saveAnswer(FeedKind.PEOPLE, samplePeople(60, long = true))
-        store.saveAnswer(FeedKind.MONEY, sampleMoney(60))
+        store.saveAnswer(FeedKind.MONEY, sampleMoney(60, home = "short", coming = 60))
         val limit = com.baer.hado.widget.RowBudget.SHRINK_ABOVE_BYTES
         val cases = listOf(
             Triple("people", PeopleWidget(), null), Triple("net worth", MoneyWidget(), MoneyView.NET_WORTH),
-            Triple("portfolio", MoneyWidget(), MoneyView.PORTFOLIO)
+            Triple("portfolio", MoneyWidget(), MoneyView.PORTFOLIO), Triple("home", MoneyWidget(), MoneyView.HOME)
         )
         for ((label, widget, view) in cases) {
             val state = mutablePreferencesOf(FeedWidgetKeys.RENDER_STAMP_KEY to 1L)
@@ -553,6 +587,8 @@ class ScreenshotTest {
         val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
         runBlocking {
             if (view != null) updateAppWidgetState(context, glanceId) { it[FeedWidgetKeys.MONEY_VIEW_KEY] = view.name }
+            // No view asked for: as on a widget whose tabs were never tapped.
+            else if (kind == FeedKind.MONEY) updateAppWidgetState(context, glanceId) { it.remove(FeedWidgetKeys.MONEY_VIEW_KEY) }
             publishFeedWidget(if (kind == FeedKind.PEOPLE) PeopleWidget() else MoneyWidget(), context, glanceId)
         }
         Thread.sleep(2000)
@@ -655,15 +691,45 @@ class ScreenshotTest {
         return gson.toJson(mapOf<String, Any?>("v" to 1, "date" to day.toString(), "people" to people))
     }
 
-    private fun sampleMoney(positions: Int): String {
+    /** [home]: "covered", "short" (a transfer is needed) or "absent" (a Money from before the Home view). */
+    private fun sampleMoney(positions: Int, home: String = "covered", coming: Int = 9): String {
         val today = LocalDate.now()
+        val short = home == "short"
+        val names = listOf("Sample Electric", "Sample Mortgage", "Sample Card", "Sample Water", "Sample Insurance", "Sample Internet")
+        var balance = 841_200L
+        val rows = (1..coming).map { i ->
+            val pay = i % 4 == 0
+            val amount = if (pay) 520_000L else -(60_000L + 37_000L * (i % 5)) * (if (short) 3 else 1)
+            balance += amount
+            mapOf<String, Any?>(
+                "on" to today.plusDays(1L + i * 2).toString(), "label" to if (pay) "Sample Paycheck" else names[(i - 1) % names.size],
+                "amount" to amount, "balance" to balance, "kind" to if (pay) "item" else "bill", "estimate" to (i % 3 == 0)
+            )
+        }
+        val homePart: Map<String, Any?>? = if (home == "absent") null else mapOf<String, Any?>(
+            "checking" to mapOf<String, Any?>("name" to "Sample Checking", "balance" to 841_200, "at" to java.time.OffsetDateTime.now().minusHours(2).toString()),
+            "horizon" to 45, "minimum" to 100_000,
+            "lowest" to mapOf<String, Any?>("on" to today.plusDays(9).toString(), "amount" to if (short) -124_000 else 251_300),
+            "needsTransfer" to short,
+            "points" to (0..45).map { i ->
+                val dip = if (short) 965_200 else 589_900
+                mapOf<String, Any?>("on" to today.plusDays(i.toLong()).toString(), "low" to 841_200 - (dip * Math.abs(Math.sin(i / 5.7))).toLong() + (if (i > 14) 300_000 else 0))
+            },
+            "transfers" to (if (short) (1..(if (coming > 20) 5 else 1)).map {
+                mapOf<String, Any?>("from" to "Sample Savings", "amount" to 300_000 * it, "sendOn" to today.plusDays(5L + it).toString(), "neededOn" to today.plusDays(8L + it).toString(), "late" to (it == 2))
+            } else emptyList<Map<String, Any?>>()),
+            "onTheWay" to (if (short) (1..(if (coming > 20) 5 else 1)).map {
+                mapOf<String, Any?>("from" to "Sample Brokerage", "amount" to 150_000 * it, "expectedOn" to today.plusDays(it.toLong()).toString(), "overdue" to (it == 2))
+            } else emptyList<Map<String, Any?>>()),
+            "coming" to rows, "more" to 6, "attention" to if (short) 2 else 0
+        )
         val points = (0..89).map { i ->
             val wave = Math.sin(i / 7.0) * 900_000 + i * 45_000
             mapOf<String, Any?>("on" to today.minusDays(89L - i).toString(), "net" to 120_000_000 + wave.toLong())
         }
         val net = points.last()["net"] as Long
         return gson.toJson(
-            mapOf<String, Any?>(
+            (if (homePart == null) emptyMap<String, Any?>() else mapOf<String, Any?>("home" to homePart)) + mapOf<String, Any?>(
                 "v" to 1,
                 "worth" to mapOf<String, Any?>(
                     "net" to net, "assets" to net + 41_250_000, "debts" to 41_250_000, "points" to points,

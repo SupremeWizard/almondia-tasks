@@ -1,6 +1,7 @@
 package com.baer.hado.feed
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -95,6 +96,72 @@ class FeedTest {
         assertEquals(18, p.more)
     }
 
+    @Test
+    fun `home view parses, odd rows are dropped`() {
+        val feed = FeedParser.money(
+            """{"v":1,"worth":null,"portfolio":null,"home":{
+              "checking":{"name":"Everyday Checking","balance":841200,"at":"2026-12-24T21:10:00-08:00"},
+              "horizon":45,"minimum":100000,"lowest":{"on":"2027-01-03","amount":250000},"needsTransfer":false,
+              "points":[{"on":"2026-12-26","low":700000},{"on":"2026-12-25","low":841200},{"on":"x","low":1},{"on":"2026-12-27"}],
+              "transfers":[{"from":"Savings","amount":300000,"sendOn":"2026-12-28","neededOn":"2026-12-31","late":true},{"amount":5}],
+              "onTheWay":[{"from":"Brokerage","amount":50000,"expectedOn":"2026-12-26","overdue":false}],
+              "coming":[{"on":"2026-12-26","label":"Mortgage","amount":-412300,"balance":428900,"kind":"bill","estimate":true},
+                        {"on":"2026-12-28","label":"From Savings","amount":300000,"balance":728900,"kind":"transfer"},
+                        {"label":"No day","amount":1},{"on":"2026-12-29","amount":1},{"on":"2026-12-30","label":"No amount"}],
+              "more":4,"attention":2}}"""
+        )!!
+        assertTrue(feed.homeSent)
+        val home = feed.home!!
+        assertEquals("Everyday Checking", home.checking)
+        assertEquals(841200L, home.balance)
+        assertEquals(java.time.Instant.parse("2026-12-25T05:10:00Z"), home.at)
+        assertEquals(45, home.horizon)
+        assertEquals(100000L, home.minimum)
+        assertEquals(HomePoint(LocalDate.parse("2027-01-03"), 250000), home.lowest)
+        assertFalse(home.needsTransfer)
+        assertEquals(listOf(841200L, 700000L), home.points.map { it.amount })
+        assertEquals(listOf("Savings"), home.transfers.map { it.from })
+        assertTrue(home.transfers.single().late)
+        assertEquals(LocalDate.parse("2026-12-31"), home.transfers.single().neededOn)
+        assertEquals(listOf("Brokerage"), home.onTheWay.map { it.from })
+        assertEquals(listOf("Mortgage", "From Savings"), home.coming.map { it.label })
+        assertEquals(listOf(true, false), home.coming.map { it.estimate })
+        assertEquals(listOf(false, true), home.coming.map { it.transfer })
+        assertEquals(4, home.more)
+        assertEquals(2, home.attention)
+    }
+
+    @Test
+    fun `home is optional, and an older Money is told apart from no checking balance`() {
+        val old = FeedParser.money("""{"v":1,"worth":{"net":1}}""")!!
+        assertNull(old.home)
+        assertFalse(old.homeSent)
+        val none = FeedParser.money("""{"v":1,"worth":{"net":1},"home":null}""")!!
+        assertNull(none.home)
+        assertTrue(none.homeSent)
+        // Without a balance there is nothing to show; the other views stay.
+        assertNull(FeedParser.money("""{"v":1,"worth":{"net":1},"home":{"checking":{"name":"A"}}}""")!!.home)
+        assertNull(FeedParser.money("""{"v":1,"home":{"horizon":45}}"""))
+        // Home alone is a feed.
+        assertEquals(5L, FeedParser.money("""{"v":1,"home":{"checking":{"balance":5}}}""")!!.home!!.balance)
+    }
+
+    @Test
+    fun `coming up past the limit is counted, lists are capped`() {
+        val rows = (1..40).joinToString(",") { """{"on":"2027-01-01","label":"R$it","amount":-$it}""" }
+        val moves = (1..9).joinToString(",") { """{"from":"S$it","amount":$it}""" }
+        val days = (0..199).joinToString(",") { """{"on":"${LocalDate.parse("2027-01-01").plusDays(it.toLong())}","low":$it}""" }
+        val home = FeedParser.money(
+            """{"v":1,"home":{"checking":{"balance":1},"coming":[$rows],"more":3,"transfers":[$moves],"onTheWay":[$moves],"points":[$days],"attention":500}}"""
+        )!!.home!!
+        assertEquals(FeedParser.MAX_COMING, home.coming.size)
+        assertEquals(18, home.more)
+        assertEquals(FeedParser.MAX_TRANSFERS, home.transfers.size)
+        assertEquals(FeedParser.MAX_TRANSFERS, home.onTheWay.size)
+        assertEquals(FeedParser.MAX_POINTS, home.points.size)
+        assertEquals(99, home.attention)
+    }
+
     private fun worth(net: Long, vararg points: Pair<String, Long>) =
         WorthFeed(net, net, 0, points.map { WorthPoint(LocalDate.parse(it.first), it.second) }, emptyList())
 
@@ -186,6 +253,7 @@ class FeedTest {
     fun `each failure says what is wrong`() {
         assertEquals(FeedStatus.BAD_TOKEN, answer(401, "{}").first.status)
         assertEquals(FeedStatus.UNREACHABLE, answer(403, "Forbidden").first.status)
+        assertEquals(FeedStatus.UNREACHABLE, answer(429, """{"error":"too many tries"}""").first.status)
         assertEquals(FeedStatus.NO_FEED, answer(404, "{}").first.status)
         assertEquals(FeedStatus.UNREACHABLE, answer(502, "bad gateway").first.status)
         assertEquals(FeedStatus.NO_FEED, answer(200, "<html>sign in</html>").first.status)

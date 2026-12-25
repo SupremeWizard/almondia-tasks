@@ -67,3 +67,34 @@ Amounts are whole cents, percentages are fractions (`0.012` is 1.2%).
 - `positions`: largest first, up to 25; `more` is how many were left out.
 - No account numbers, institution sign-ins or transactions.
 - Taps open `/net-worth` and `/portfolio`.
+
+### Home (optional, from app 1.6.1)
+
+The checking account as Money's Home page shows it: the balance, how far it holds, and what is coming up. It is one more part of the same answer, beside `worth` and `portfolio`:
+
+```json
+"home": {
+  "checking": { "name": "Checking", "balance": 841200, "at": "2026-01-15T07:10:00-08:00" },
+  "horizon": 45,
+  "minimum": 100000,
+  "lowest": { "on": "2026-01-24", "amount": 251300 },
+  "needsTransfer": false,
+  "points": [ { "on": "2026-01-15", "low": 841200 }, { "on": "2026-01-16", "low": 780000 } ],
+  "transfers": [ { "from": "Savings", "amount": 300000, "sendOn": "2026-01-20", "neededOn": "2026-01-23", "late": false } ],
+  "onTheWay": [ { "from": "Savings", "amount": 150000, "expectedOn": "2026-01-16", "overdue": false } ],
+  "coming": [ { "on": "2026-01-17", "label": "Electric", "amount": -8400, "balance": 771600, "kind": "bill", "estimate": true } ],
+  "more": 12,
+  "attention": 2
+}
+```
+
+- Leave `home` out and the widget says that this Money has no Home view yet; send `"home": null` when there is no checking balance yet.
+- `checking.balance` is needed; `at` is when the bank reported it.
+- `horizon`: how many days ahead Money looks. `minimum`: the least checking should hold; balances under it are marked.
+- `lowest`: the lowest point ahead, without the transfers still to make. `needsTransfer`: true when checking would go under the minimum without one. The widget then writes "Without a transfer, checking falls to ... on ...", otherwise "Covered for the next N days. The lowest point is ... on ...".
+- `points`: the lowest balance of each day ahead, with the suggested transfers counted, up to 120 days.
+- `transfers`: transfers still to make, up to 5. `onTheWay`: transfers already sent that have not arrived, up to 5.
+- `coming`: payments and deposits ahead in the order they are counted, first 25; `amount` is negative for money out, `balance` is what checking holds after it, `kind` is `bill`, `item` or `transfer`. `more` is how many were left out.
+- `attention`: how many things Money wants looked at. Only the number, the texts stay in Money.
+- Account names and the labels of payments are in this part, which the totals above don't have. No account numbers.
+- Taps open `/`.
