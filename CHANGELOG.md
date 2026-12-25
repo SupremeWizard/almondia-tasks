@@ -5,6 +5,17 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0-almond5.1] - 2026-12-24
+
+### Changed
+- The app is now Almond5, and its widget is ToDo. Same package and signing key, so it updates in place and keeps the sign-in, the widgets and their settings
+
+### Added
+- People widget: today's people in the order you meet them, each with what to know and what to ask, owe or answer. Tapping one opens that person in People
+- Money widget with two views, Net worth (net, trend, assets, debts, breakdown) and Portfolio (value, today's change, total gain, positions). The eye hides the amounts
+- Settings for both: address and a read-only widget token, kept encrypted on the phone. The feed each app has to provide is described in docs/WIDGET-FEEDS.md
+- Saved sign-ins and widget tokens are left out of Android's backup and phone-to-phone copy
+
 ## [1.5.3-almond5.1] - 2026-12-23
 
 ### Fixed

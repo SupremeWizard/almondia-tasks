@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapVert
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.baer.hado.BuildConfig
 import com.baer.hado.R
 import com.baer.hado.data.local.AddItemPosition
@@ -59,6 +62,9 @@ import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.SimpleState
+import com.baer.hado.feed.FeedKind
+import com.baer.hado.feed.FeedStatus
+import com.baer.hado.feed.FeedStore
 import com.baer.hado.notifications.OverdueNotificationSettings
 import com.baer.hado.notifications.OverdueNotificationSettingsManager
 import com.baer.hado.notifications.OverdueNotificationScheduler
@@ -69,6 +75,7 @@ import com.baer.hado.ui.components.SettingsLinkRow
 import com.baer.hado.ui.components.SettingsSwitchRow
 import com.baer.hado.ui.components.settingsListItemColors
 import com.baer.hado.ui.theme.LocalThemeMode
+import com.baer.hado.widget.FeedSettingsActivity
 import com.baer.hado.widget.ListIconHaSyncManager
 import com.baer.hado.widget.ListIconManager
 import com.baer.hado.widget.ListIconPickerDialog
@@ -76,6 +83,8 @@ import com.baer.hado.widget.ListIconPreview
 import com.baer.hado.widget.TodoWidgetRefresher
 import com.baer.hado.widget.TodoWidgetWorker
 import com.baer.hado.widget.WidgetHttpClient
+import com.baer.hado.widget.feedName
+import com.baer.hado.widget.feedStatusText
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
@@ -177,6 +186,13 @@ fun AppSettingsScreen(
         } else {
             notificationPermissionDenied = true
         }
+    }
+
+    // Read again when coming back from a feed's own screen.
+    var feedStatus by remember { mutableStateOf(readFeedStatus(context)) }
+    LifecycleResumeEffect(Unit) {
+        feedStatus = readFeedStatus(context)
+        onPauseOrDispose { }
     }
 
     LaunchedEffect(Unit) {
@@ -420,6 +436,19 @@ fun AppSettingsScreen(
                 AppListIconsSection(availableLists = availableLists, accountId = activeAccountId)
             }
 
+            // --- People and Money widgets ---
+            SettingsGroup(title = stringResource(R.string.settings_feeds_group)) {
+                FeedKind.entries.forEachIndexed { index, kind ->
+                    if (index > 0) SettingsDivider()
+                    SettingsLinkRow(
+                        title = feedName(kind),
+                        summary = feedStatusText(kind, feedStatus.getValue(kind)),
+                        icon = if (kind == FeedKind.PEOPLE) Icons.Outlined.People else Icons.Outlined.AccountBalanceWallet,
+                        onClick = { context.startActivity(FeedSettingsActivity.intent(context, kind)) }
+                    )
+                }
+            }
+
             // --- Servers ---
             if (!tokenManager.isDemoMode) {
                 SettingsGroup(title = stringResource(R.string.section_servers)) {
@@ -529,6 +558,11 @@ fun AppSettingsScreen(
             }
         )
     }
+}
+
+private fun readFeedStatus(context: android.content.Context): Map<FeedKind, FeedStatus> {
+    val store = FeedStore(context)
+    return FeedKind.entries.associateWith { store.status(it) }
 }
 
 @Composable

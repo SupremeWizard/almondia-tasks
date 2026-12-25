@@ -23,6 +23,7 @@ object TodoWidgetRefresher {
         try {
             // Bumps each widget's render stamp so running Glance sessions recompose (theme changes).
             TodoWidget.refreshAllNow(context.applicationContext)
+            FeedWidgets.redrawAll(context.applicationContext)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

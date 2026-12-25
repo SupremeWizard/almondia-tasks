@@ -35,9 +35,19 @@ import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.TodoItem
 import com.baer.hado.data.model.TodoItemStatus
+import com.baer.hado.feed.FeedKind
+import com.baer.hado.feed.FeedStatus
+import com.baer.hado.feed.FeedStore
 import com.baer.hado.ui.MainActivity
+import com.baer.hado.widget.FeedSettingsActivity
+import com.baer.hado.widget.FeedWidgetKeys
 import com.baer.hado.widget.ItemEditorActivity
 import com.baer.hado.widget.ListIconManager
+import com.baer.hado.widget.MoneyView
+import com.baer.hado.widget.MoneyWidget
+import com.baer.hado.widget.MoneyWidgetReceiver
+import com.baer.hado.widget.PeopleWidget
+import com.baer.hado.widget.PeopleWidgetReceiver
 import com.baer.hado.widget.TodoWidget
 import com.baer.hado.widget.TodoWidgetKeys
 import com.baer.hado.widget.TodoWidgetReceiver
@@ -45,6 +55,7 @@ import com.baer.hado.widget.WidgetListData
 import com.baer.hado.widget.WidgetSettings
 import com.baer.hado.widget.WidgetSettingsActivity
 import com.baer.hado.widget.WidgetSettingsManager
+import com.baer.hado.widget.publishFeedWidget
 import com.google.gson.Gson
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
@@ -419,6 +430,255 @@ class ScreenshotTest {
         widgetSettingsShot("27_widget_settings_dark_scrolled", ThemeMode.DARK, scrolls = 1)
 
     // --- Helpers ---
+
+    // --- People and Money widgets (made-up data) ---
+
+    @Test
+    fun t60_peopleLight() = feedShot("60_people_light", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(5))
+
+    @Test
+    fun t61_peopleDark() = feedShot("61_people_dark", ThemeMode.DARK, FeedKind.PEOPLE, samplePeople(5))
+
+    @Test
+    fun t62_peopleNobody() = feedShot("62_people_nobody", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(0))
+
+    @Test
+    fun t63_peopleOldDay() =
+        feedShot("63_people_old_day", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(3, LocalDate.now().minusDays(1)), FeedStatus.UNREACHABLE)
+
+    @Test
+    fun t64_peopleNotSetUp() = feedShot("64_people_not_set_up", ThemeMode.LIGHT, FeedKind.PEOPLE, null, FeedStatus.NOT_SET_UP)
+
+    @Test
+    fun t65_netWorthLight() = feedShot("65_net_worth_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.NET_WORTH)
+
+    @Test
+    fun t66_netWorthDark() = feedShot("66_net_worth_dark", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12), view = MoneyView.NET_WORTH)
+
+    @Test
+    fun t67_portfolioLight() = feedShot("67_portfolio_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.PORTFOLIO)
+
+    @Test
+    fun t68_portfolioDarkHidden() =
+        feedShot("68_portfolio_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12), view = MoneyView.PORTFOLIO, hide = true)
+
+    @Test
+    fun t69_moneyRefusedToken() = feedShot("69_money_bad_token", ThemeMode.DARK, FeedKind.MONEY, null, FeedStatus.BAD_TOKEN)
+
+    /** The tabs and the eye, tapped on the placed widget. Logged as "feed tap". */
+    @Test
+    fun t70_moneyTaps() = feedShot(
+        "70_money_before_taps", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.NET_WORTH,
+        afterCapture = { widgetView ->
+            tapText(widgetView, "Portfolio")
+            val switched = waitForText(widgetView, "total gain")
+            Log.i(TAG, "feed tap portfolio tab: " + if (switched) "PASS" else "FAIL")
+            capture("71_money_after_tab")
+            device.findObject(By.desc("Hide amounts"))?.click()
+            val hidden = waitForText(widgetView, com.baer.hado.feed.MoneyFormat.HIDDEN)
+            Log.i(TAG, "feed tap hide amounts: " + if (hidden && FeedStore(context).hideAmounts) "PASS" else "FAIL")
+            capture("72_money_after_eye")
+            FeedStore(context).hideAmounts = false
+        }
+    )
+
+    @Test
+    fun t73_moneySettingsLight() = feedSettingsShot("73_money_settings_light", ThemeMode.LIGHT, FeedKind.MONEY)
+
+    @Test
+    fun t74_peopleSettingsDark() = feedSettingsShot("74_people_settings_dark", ThemeMode.DARK, FeedKind.PEOPLE)
+
+    /** The fullest feeds the app accepts, against the size limit of one widget update. */
+    @Test
+    fun t75_feedWidgetSizes() = safely("75_feed_sizes") {
+        val store = FeedStore(context)
+        store.save(FeedKind.PEOPLE, "https://people.example.com", "test")
+        store.save(FeedKind.MONEY, "https://money.example.com", "test")
+        store.saveAnswer(FeedKind.PEOPLE, samplePeople(60, long = true))
+        store.saveAnswer(FeedKind.MONEY, sampleMoney(60))
+        val limit = com.baer.hado.widget.RowBudget.SHRINK_ABOVE_BYTES
+        val cases = listOf(
+            Triple("people", PeopleWidget(), null), Triple("net worth", MoneyWidget(), MoneyView.NET_WORTH),
+            Triple("portfolio", MoneyWidget(), MoneyView.PORTFOLIO)
+        )
+        for ((label, widget, view) in cases) {
+            val state = mutablePreferencesOf(FeedWidgetKeys.RENDER_STAMP_KEY to 1L)
+            if (view != null) state[FeedWidgetKeys.MONEY_VIEW_KEY] = view.name
+            val views = runBlocking {
+                widget.compose(context, options = widgetOptions(), size = DpSize(WIDGET_WIDTH_DP.dp, WIDGET_HEIGHT_DP.dp), state = state)
+            }
+            val parcel = android.os.Parcel.obtain()
+            views.writeToParcel(parcel, 0)
+            val bytes = parcel.dataSize()
+            parcel.recycle()
+            Log.i(TAG, "update size feed $label full: $bytes bytes " + if (bytes in 1..limit) "PASS" else "FAIL")
+        }
+    }
+
+    private fun feedSettingsShot(name: String, mode: ThemeMode, kind: FeedKind) = safely(name) {
+        AppPreferencesManager.saveThemeMode(context, mode)
+        FeedStore(context).save(kind, "https://${kind.host}.example.com", "test")
+        withActivity(FeedSettingsActivity.intent(context, kind).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)) {
+            settle()
+            capture(name)
+        }
+    }
+
+    private fun feedShot(
+        name: String, mode: ThemeMode, kind: FeedKind, json: String?, status: FeedStatus = FeedStatus.OK,
+        view: MoneyView? = null, hide: Boolean = false, afterCapture: ((android.view.View) -> Unit)? = null
+    ) = safely(name) {
+        AppPreferencesManager.saveThemeMode(context, mode)
+        val store = FeedStore(context)
+        store.disconnect(kind)
+        if (status != FeedStatus.NOT_SET_UP) store.save(kind, "https://${kind.host}.example.com", "test")
+        if (json != null) store.saveAnswer(kind, json)
+        if (status != FeedStatus.OK && status != FeedStatus.NOT_SET_UP) store.saveFailure(kind, status)
+        store.hideAmounts = hide
+        val appWidgetId = feedWidgetIds.getOrPut(kind) {
+            bindProvider(if (kind == FeedKind.PEOPLE) PeopleWidgetReceiver::class.java else MoneyWidgetReceiver::class.java)
+        }
+        // Binding starts a real read of the made-up address; put the sample back after it has failed.
+        Thread.sleep(1500)
+        if (json != null) store.saveAnswer(kind, json)
+        if (status != FeedStatus.OK && status != FeedStatus.NOT_SET_UP) store.saveFailure(kind, status)
+        val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+        runBlocking {
+            if (view != null) updateAppWidgetState(context, glanceId) { it[FeedWidgetKeys.MONEY_VIEW_KEY] = view.name }
+            publishFeedWidget(if (kind == FeedKind.PEOPLE) PeopleWidget() else MoneyWidget(), context, glanceId)
+        }
+        Thread.sleep(2000)
+        val density = context.resources.displayMetrics.density
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        withActivity(intent) { activity ->
+            settle()
+            var hosted: android.view.View? = null
+            instrumentation.runOnMainSync {
+                val container = FrameLayout(activity).apply {
+                    setBackgroundColor(Color.rgb(0x5B, 0x6B, 0x7A))
+                    isClickable = true
+                }
+                val manager = AppWidgetManager.getInstance(context)
+                val widgetView = widgetHost!!.createView(activity, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
+                container.addView(
+                    widgetView,
+                    FrameLayout.LayoutParams((WIDGET_WIDTH_DP * density).toInt(), (WIDGET_HEIGHT_DP * density).toInt(), Gravity.CENTER)
+                )
+                hosted = widgetView
+                activity.addContentView(
+                    container, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+            }
+            settle()
+            Thread.sleep(2000)
+            capture(name)
+            instrumentation.runOnMainSync {
+                val tree = dumpTree(hosted!!, 0)
+                val rows = Regex("adapterCount=(\\d+)").find(tree)?.groupValues?.get(1)
+                val failed = tree.contains("Can't show content") || tree.contains("can't show", ignoreCase = true)
+                Log.i(TAG, "widget render $name: rows=$rows errorView=$failed " + if (!failed) "PASS" else "FAIL")
+            }
+            afterCapture?.invoke(hosted!!)
+        }
+    }
+
+    private fun tapText(view: android.view.View, text: String) {
+        var box: android.graphics.Rect? = null
+        instrumentation.runOnMainSync { box = findText(view, text) }
+        val at = box ?: error("$text not on the widget")
+        device.click(at.centerX(), at.centerY())
+    }
+
+    private fun waitForText(view: android.view.View, text: String): Boolean {
+        repeat(20) {
+            Thread.sleep(500)
+            var found = false
+            instrumentation.runOnMainSync { found = dumpTree(view, 0).contains(text) }
+            if (found) return true
+        }
+        return false
+    }
+
+    /** People nobody knows, with the kinds of lines the feed has. */
+    private fun samplePeople(count: Int, day: LocalDate = LocalDate.now(), long: Boolean = false): String {
+        val names = listOf("Dana Levin", "Sam Ortiz", "Priya Raman", "Theo Lindqvist", "Marguerite Van der Hoeven-Castellanos")
+        val events = listOf("Coffee", "Trail planning", "Weekly sync", null, "Lunch at the harbor")
+        val filler = if (long) " and a good deal more detail that keeps going".repeat(4) else ""
+        val people = (0 until count).map { i ->
+            mapOf(
+                "id" to java.util.UUID(0, i + 1L).toString(),
+                "name" to names[i % names.size] + if (i >= names.size) " ${i + 1}" else "",
+                "at" to if (i % 5 == 3) null else day.atTime(9 + i % 9, 30).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString(),
+                "event" to events[i % events.size],
+                "ask" to when (i % 5) {
+                    0 -> listOf(mapOf("kind" to "ask", "text" to "How the move to the new place went$filler"), mapOf("kind" to "owe", "text" to "The book from October$filler"))
+                    1 -> listOf(mapOf("kind" to "owe", "text" to "The trail map and the list of what everyone brings on the trip in June$filler"))
+                    2 -> listOf(mapOf("kind" to "reply", "text" to "Re: agenda for Thursday$filler"))
+                    else -> emptyList()
+                },
+                "know" to when {
+                    long -> (1..3).map { mapOf("text" to "Something worth knowing, number $it$filler") }
+                    i % 5 == 0 -> listOf(mapOf("text" to "Starts a new role on Monday"), mapOf("text" to "Birthday in 3 days"))
+                    i % 5 == 4 -> listOf(mapOf("text" to "Prefers a quiet table"))
+                    else -> emptyList()
+                },
+                "private" to if (i % 5 == 1) 1 else 0
+            )
+        }
+        return gson.toJson(mapOf("v" to 1, "date" to day.toString(), "people" to people))
+    }
+
+    private fun sampleMoney(positions: Int): String {
+        val today = LocalDate.now()
+        val points = (0..89).map { i ->
+            val wave = Math.sin(i / 7.0) * 900_000 + i * 45_000
+            mapOf("on" to today.minusDays(89L - i).toString(), "net" to 120_000_000 + wave.toLong())
+        }
+        val net = points.last()["net"] as Long
+        return gson.toJson(
+            mapOf(
+                "v" to 1,
+                "worth" to mapOf(
+                    "net" to net, "assets" to net + 41_250_000, "debts" to 41_250_000, "points" to points,
+                    "groups" to listOf("Cash", "Investments", "Retirement", "Property").mapIndexed { i, n -> mapOf("name" to n, "value" to 9_000_000L * (i + 1)) } +
+                        listOf(mapOf("name" to "Cards", "value" to 1_250_000, "owed" to true), mapOf("name" to "Mortgage", "value" to 40_000_000, "owed" to true))
+                ),
+                "portfolio" to mapOf(
+                    "value" to 63_214_500, "dayChange" to -412_300, "dayPct" to -0.0065, "gain" to 9_120_000, "gainPct" to 0.1686,
+                    "positions" to (1..positions).map {
+                        mapOf("ticker" to "TST$it", "name" to "Sample Total Market Index Fund $it", "value" to 9_000_000L / it, "dayPct" to if (it % 3 == 0) -0.011 else 0.004 * it)
+                    },
+                    "more" to 7
+                )
+            )
+        )
+    }
+
+    private fun bindProvider(receiver: Class<*>): Int {
+        val host = widgetHost ?: AppWidgetHost(context, HOST_ID).also { widgetHost = it }
+        instrumentation.runOnMainSync { host.startListening() }
+        val id = host.allocateAppWidgetId()
+        val provider = ComponentName(context, receiver)
+        val manager = AppWidgetManager.getInstance(context)
+        var bound = manager.bindAppWidgetIdIfAllowed(id, provider, widgetOptions())
+        if (!bound) {
+            val automation = instrumentation.uiAutomation
+            try {
+                automation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
+                bound = manager.bindAppWidgetIdIfAllowed(id, provider, widgetOptions())
+            } finally {
+                automation.dropShellPermissionIdentity()
+            }
+        }
+        if (!bound) {
+            host.deleteAppWidgetId(id)
+            error("could not bind $receiver")
+        }
+        manager.updateAppWidgetOptions(id, widgetOptions())
+        Thread.sleep(1500)
+        return id
+    }
 
     private fun mainActivityShot(name: String, mode: ThemeMode, steps: () -> Unit) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
@@ -906,6 +1166,7 @@ class ScreenshotTest {
         private var widgetHost: AppWidgetHost? = null
         private var boundWidgetId: Int? = null
         private var bindAttempted = false
+        private val feedWidgetIds = mutableMapOf<FeedKind, Int>()
 
         /** Demo lists and items once per install; persons so "Assigned" shows names. */
         private fun seedDemoData(context: Context) {
@@ -968,6 +1229,7 @@ class ScreenshotTest {
             try {
                 AppPreferencesManager.saveThemeMode(context, ThemeMode.SYSTEM)
                 boundWidgetId?.let { id -> widgetHost?.deleteAppWidgetId(id) }
+                feedWidgetIds.values.forEach { id -> widgetHost?.deleteAppWidgetId(id) }
                 instrumentation.runOnMainSync { widgetHost?.stopListening() }
             } catch (t: Throwable) {
                 Log.w(TAG, "tearDown", t)

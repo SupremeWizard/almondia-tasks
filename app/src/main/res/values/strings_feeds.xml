@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The People and Money widgets and their settings. English only, like the other Almond5 screens. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="widget_people_name">People</string>
+    <string name="widget_people_description">Today\'s people, with what to know and what to ask</string>
+    <string name="widget_money_name">Money</string>
+    <string name="widget_money_description">Net worth and portfolio</string>
+
+    <string name="feed_not_set_up">Connect %1$s to see it here.</string>
+    <string name="feed_bad_token">%1$s didn\'t accept the widget token. Create a new one in its settings.</string>
+    <string name="feed_no_feed">%1$s answered, but it has no widget feed at this address yet.</string>
+    <string name="feed_unreachable">Can\'t reach %1$s. It works at home and over the VPN.</string>
+    <string name="feed_set_up">Set up</string>
+    <string name="feed_open_settings">Open settings</string>
+    <string name="feed_updated">Updated %1$s</string>
+    <string name="feed_stale">Can\'t update, from %1$s</string>
+
+    <string name="feed_settings_title">%1$s widget</string>
+    <string name="feed_connection">Connection</string>
+    <string name="feed_display">Display</string>
+    <string name="feed_token_help">Create a widget token in %1$s, under Settings, and paste it here. The widget can only read.</string>
+    <string name="feed_address">Address</string>
+    <string name="feed_address_error">Use an https address</string>
+    <string name="feed_token">Widget token</string>
+    <string name="feed_token_replace">New widget token (one is saved)</string>
+    <string name="feed_save">Save and check</string>
+    <string name="feed_checking">Checking\u2026</string>
+    <string name="feed_disconnect">Remove token</string>
+    <string name="feed_status_ok">Connected</string>
+    <string name="feed_status_not_set_up">Not set up</string>
+    <string name="settings_feeds_group">People and Money widgets</string>
+
+    <string name="people_none_today">Nobody on today\'s calendar</string>
+    <string name="people_waiting_today">Waiting for today\'s people</string>
+    <string name="people_from_day">These are from %1$s</string>
+    <string name="people_know">Know</string>
+    <string name="people_ask">Ask</string>
+    <string name="people_owe">You owe</string>
+    <string name="people_reply">Reply</string>
+    <string name="people_private">Private</string>
+    <plurals name="people_private_count">
+        <item quantity="one">%1$d note, open People to read it</item>
+        <item quantity="other">%1$d notes, open People to read them</item>
+    </plurals>
+    <string name="people_nothing_noted">Nothing noted yet</string>
+
+    <string name="money_net_worth">Net worth</string>
+    <string name="money_portfolio">Portfolio</string>
+    <string name="money_since">since %1$s</string>
+    <string name="money_trend">Net worth over time</string>
+    <string name="money_assets">Assets</string>
+    <string name="money_debts">Debts</string>
+    <string name="money_breakdown">Breakdown</string>
+    <string name="money_today">today</string>
+    <string name="money_total_gain">total gain</string>
+    <string name="money_more">+%1$d more in Money</string>
+    <string name="money_no_worth">No net worth yet</string>
+    <string name="money_no_portfolio">No portfolio yet</string>
+    <string name="money_show_amounts">Show amounts</string>
+    <string name="money_hide_amounts">Hide amounts</string>
+    <string name="money_hide_amounts_desc">Shows only percentages. The eye on the widget does the same.</string>
+</resources>

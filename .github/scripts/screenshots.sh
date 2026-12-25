@@ -17,7 +17,7 @@ adb shell appwidget grantbind --package "$APP_ID" --user 0 || true
 adb shell rm -rf /sdcard/Download/almond5-shots || true
 adb logcat -c || true
 
-timeout 1200 adb shell am instrument -w -r \
+timeout 1800 adb shell am instrument -w -r \
   -e class com.baer.hado.ScreenshotTest \
   "$APP_ID.test/androidx.test.runner.AndroidJUnitRunner" | tee shots/instrumentation.txt
 
@@ -36,7 +36,7 @@ grep -E "A5Shots|AndroidRuntime|FATAL|AppWidget" shots/logcat.txt | grep -v "A5S
 echo "===== widget update sizes ====="
 grep -E "A5Shots : update size|updateSize failed" shots/logcat.txt || echo "no update size lines"
 echo "===== widget render and tap checks ====="
-grep -E "widget render |widget tap |safety net: |checkbox tap|is too large, limiting to" shots/logcat.txt || echo "no widget render lines"
+grep -E "widget render |widget tap |feed tap |safety net: |checkbox tap|is too large, limiting to" shots/logcat.txt || echo "no widget render lines"
 echo "===== widget update errors ====="
 grep -E "TransactionTooLarge|Direct widget render failed|Error in Glance App Widget|exceeds maximum bitmap|FAILED BINDER" shots/logcat.txt | head -40 || true
 grep -A 12 -E "Direct widget render failed|Error in Glance App Widget" shots/logcat.txt | head -80 || true

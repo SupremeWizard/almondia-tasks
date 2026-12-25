@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. Both files are encrypted with a key that never leaves the phone, so a copy is useless elsewhere. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="hado_secure_prefs.xml" />
+        <exclude domain="sharedpref" path="almond5_feeds.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="hado_secure_prefs.xml" />
+        <exclude domain="sharedpref" path="almond5_feeds.xml" />
+    </device-transfer>
+</data-extraction-rules>
