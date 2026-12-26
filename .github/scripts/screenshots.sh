@@ -10,6 +10,8 @@ adb shell svc power stayon true || true
 adb shell input keyevent KEYCODE_WAKEUP || true
 adb shell wm dismiss-keyguard || true
 adb shell settings put system screen_off_timeout 1800000 || true
+# A slow emulator shows "... isn't responding" over the screen under test; keep those dialogs away.
+adb shell settings put global hide_error_dialogs 1 || true
 
 adb install -r -g "$APP_APK"
 adb install -r -g -t "$TEST_APK"

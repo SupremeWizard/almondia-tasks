@@ -89,6 +89,16 @@ class ScreenshotTest {
             seedDemoData(context)
             device.wakeUp()
             shell("wm dismiss-keyguard")
+            closeNotRespondingDialog()
+        }
+    }
+
+    /** On a slow emulator the system puts "... isn't responding" over the screen, and every tap and look then lands on it. */
+    private fun closeNotRespondingDialog() {
+        if (device.hasObject(By.textContains("isn't responding"))) {
+            Log.i(TAG, "closing a not-responding dialog")
+            device.findObject(By.text("Wait"))?.click()
+            device.waitForIdle(2000)
         }
     }
 
@@ -145,6 +155,7 @@ class ScreenshotTest {
         // A fresh screen each time: a second start would otherwise land on the screen that is already open.
         shell("am start -W --activity-clear-task -n $RELEASE_ID/com.baer.hado.widget.FeedSettingsActivity --es feed_kind ${kind.name}")
         val title = if (kind == FeedKind.PEOPLE) "People widget" else "Money widget"
+        closeNotRespondingDialog()
         val opened = device.wait(Until.hasObject(By.pkg(RELEASE_ID).text(title)), 20_000) == true
         Log.i(TAG, "release build settings screen for ${kind.host}: " + if (opened) "PASS" else "FAIL")
         if (!opened) {
