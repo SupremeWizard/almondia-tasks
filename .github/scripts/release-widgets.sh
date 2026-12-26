@@ -45,6 +45,8 @@ grep -E "A5Shots *: " "$OUT/logcat.txt" | grep -v "Saved /" | cut -c1-600 || ech
 echo "===== errors ====="
 for f in "$OUT"/*.error.txt; do [ -f "$f" ] && { echo "--- $f"; head -60 "$f"; }; done
 grep -E "AndroidRuntime|FATAL EXCEPTION|Error in Glance App Widget|CertPathValidatorException|SSLHandshakeException" "$OUT/logcat.txt" | head -40
+echo "===== the release build's own log ====="
+grep -E "Glance|WM-|WorkerWrapper|AppWidgetService|SessionWorker|com\.almond5\.tasks[^.]" "$OUT/logcat.txt" | grep -v "A5Shots" | cut -c1-320 | tail -120
 echo "===== crash buffer ====="
 head -60 "$OUT/crash.txt"
 for f in "$OUT"/*.png; do
