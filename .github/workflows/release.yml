@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to create from the selected branch (or rebuild if it exists), e.g. v1.4.1-almondia.1'
+        description: 'Release tag to create from the selected branch (or rebuild if it exists), e.g. v1.6.4 (the same as versionName, so Obtainium can compare it with the installed version)'
         required: true
         type: string
 

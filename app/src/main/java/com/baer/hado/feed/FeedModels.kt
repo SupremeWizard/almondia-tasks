@@ -82,7 +82,22 @@ data class HomeFeed(
     val coming: List<HomeRow>,
     val more: Int,
     /** How many things Money wants looked at; the feed sends only the count. */
-    val attention: Int
+    val attention: Int,
+    /** Checks written and not cashed yet. Null from a Money version without checks. */
+    val checks: ChecksFeed? = null
+)
+
+/** [total] and [count] cover every uncashed check; [out] holds the first few of them. */
+data class ChecksFeed(val total: Long, val count: Int, val out: List<CheckFeed>)
+
+/** One check that has not been cashed. [stale] is Money's word for one out for a long time. */
+data class CheckFeed(
+    val payee: String?,
+    val amount: Long,
+    val writtenOn: LocalDate?,
+    val expectedOn: LocalDate?,
+    val number: String?,
+    val stale: Boolean
 )
 
 data class HomePoint(val on: LocalDate, val amount: Long)
@@ -153,12 +168,14 @@ object FeedParser {
     const val MAX_POINTS = 120
     const val MAX_TRANSFERS = 5
     const val MAX_COMING = 25
+    const val MAX_CHECKS = 10
     const val MAX_CARDS = 12
     const val MAX_CHARGES = 25
     private const val MAX_TEXT = 140
 
     private val ID = Regex("[0-9a-fA-F-]{1,64}")
     private val LAST4 = Regex("[0-9]{1,4}")
+    private val CHECK_NUMBER = Regex("[0-9]{1,10}")
 
     /** Null when [json] is not a People feed. */
     fun people(json: String): PeopleFeed? {
@@ -321,7 +338,27 @@ object FeedParser {
             }.take(MAX_TRANSFERS),
             coming = coming.take(MAX_COMING),
             more = (h.long("more") ?: 0).coerceIn(0, 9999).toInt() + (coming.size - MAX_COMING).coerceAtLeast(0),
-            attention = (h.long("attention") ?: 0).coerceIn(0, 99).toInt()
+            attention = (h.long("attention") ?: 0).coerceIn(0, 99).toInt(),
+            checks = h["checks"].obj()?.let { checksPart(it) }
+        )
+    }
+
+    private fun checksPart(k: JsonObject): ChecksFeed {
+        val out = k.array("out").orEmpty().mapNotNull { it.obj() }.mapNotNull { c ->
+            CheckFeed(
+                payee = c.text("payee")?.takeIf { it.hasNoLongNumber() },
+                amount = c.long("amount")?.let { Math.abs(it) }?.takeIf { it > 0 } ?: return@mapNotNull null,
+                writtenOn = c.day("writtenOn"),
+                expectedOn = c.day("expectedOn"),
+                number = c.text("number")?.takeIf { CHECK_NUMBER.matches(it) },
+                stale = c.flag("stale")
+            )
+        }
+        return ChecksFeed(
+            total = k.long("total")?.let { Math.abs(it) } ?: out.sumOf { it.amount },
+            // Never fewer than the rows that came with it.
+            count = (k.long("count") ?: 0).coerceIn(out.size.toLong(), 999).toInt(),
+            out = out.take(MAX_CHECKS)
         )
     }
 

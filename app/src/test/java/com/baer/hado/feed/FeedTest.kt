@@ -132,6 +132,49 @@ class FeedTest {
     }
 
     @Test
+    fun `checks not cashed are part of home, odd rows are dropped`() {
+        val home = FeedParser.money(
+            """{"v":1,"home":{"checking":{"name":"A","balance":100},"checks":{"total":162500,"count":4,"out":[
+              {"payee":"Sample Plumber","amount":42500,"writtenOn":"2026-12-20","expectedOn":"2026-12-30","number":"1042","by":"Dana","stale":false},
+              {"payee":"Sample School","amount":-120000,"writtenOn":"2026-10-01","expectedOn":null,"number":"12345678901","stale":true},
+              {"payee":"Acct 1234567890","amount":500,"writtenOn":"x","number":"7"},
+              {"payee":"No amount","writtenOn":"2026-12-20"},
+              {"payee":"Zero","amount":0}]}}}"""
+        )!!.home!!
+        val checks = home.checks!!
+        assertEquals(162500L, checks.total)
+        assertEquals(4, checks.count)
+        assertEquals(listOf("Sample Plumber", "Sample School", null), checks.out.map { it.payee })
+        assertEquals(listOf(42500L, 120000L, 500L), checks.out.map { it.amount })
+        assertEquals(listOf("1042", null, "7"), checks.out.map { it.number })
+        assertEquals(LocalDate.parse("2026-12-30"), checks.out[0].expectedOn)
+        assertNull(checks.out[1].expectedOn)
+        assertEquals(LocalDate.parse("2026-10-01"), checks.out[1].writtenOn)
+        assertNull(checks.out[2].writtenOn)
+        assertEquals(listOf(false, true, false), checks.out.map { it.stale })
+    }
+
+    @Test
+    fun `checks are optional, capped, and counted even without totals`() {
+        // A Money from before checks sends no "checks" at all.
+        assertNull(FeedParser.money("""{"v":1,"home":{"checking":{"balance":1}}}""")!!.home!!.checks)
+        assertNull(FeedParser.money("""{"v":1,"home":{"checking":{"balance":1},"checks":null}}""")!!.home!!.checks)
+        val none = FeedParser.money("""{"v":1,"home":{"checking":{"balance":1},"checks":{"total":0,"count":0,"out":[]}}}""")!!.home!!.checks!!
+        assertEquals(0, none.count)
+        assertTrue(none.out.isEmpty())
+        val rows = (1..14).joinToString(",") { """{"payee":"P$it","amount":${it * 100}}""" }
+        val many = FeedParser.money("""{"v":1,"home":{"checking":{"balance":1},"checks":{"out":[$rows]}}}""")!!.home!!.checks!!
+        assertEquals(FeedParser.MAX_CHECKS, many.out.size)
+        // No count and no total came: both are worked out from the rows.
+        assertEquals(14, many.count)
+        assertEquals((1..14).sumOf { it * 100L }, many.total)
+        val more = FeedParser.money("""{"v":1,"home":{"checking":{"balance":1},"checks":{"total":900,"count":23,"out":[{"amount":100}]}}}""")!!.home!!.checks!!
+        assertEquals(23, more.count)
+        assertEquals(900L, more.total)
+        assertNull(more.out.single().payee)
+    }
+
+    @Test
     fun `home is optional, and an older Money is told apart from no checking balance`() {
         val old = FeedParser.money("""{"v":1,"worth":{"net":1}}""")!!
         assertNull(old.home)

@@ -49,6 +49,7 @@ import com.baer.hado.feed.CardFeed
 import com.baer.hado.feed.CardsFeed
 import com.baer.hado.feed.ChargeFeed
 import com.baer.hado.feed.ChargeKind
+import com.baer.hado.feed.CheckFeed
 import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedParser
 import com.baer.hado.feed.FeedStore
@@ -121,7 +122,7 @@ class MoneyWidget : GlanceAppWidget() {
                 val dayLabel = if (day == null || day == LocalDate.now()) context.getString(R.string.money_today)
                 else context.getString(R.string.money_on_day, DateTimeFormatter.ofPattern("MMM d").format(day))
                 when (view) {
-                    MoneyView.HOME -> feed.home?.let { Home(it, hidden, openPage(address, "/")) }
+                    MoneyView.HOME -> feed.home?.let { Home(it, hidden, openPage(address, "/"), openPage(address, ADD_CHECK_PATH)) }
                         ?: FeedMessage(
                             context.getString(if (feed.homeSent) R.string.money_no_checking else R.string.money_no_home),
                             null, refresh
@@ -203,7 +204,7 @@ class MoneyWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Home(home: HomeFeed, hidden: Boolean, open: Action) {
+    private fun Home(home: HomeFeed, hidden: Boolean, open: Action, addCheck: Action) {
         val context = LocalContext.current
         val colors = GlanceTheme.colors
         val good = changeColor(1.0)
@@ -293,6 +294,38 @@ class MoneyWidget : GlanceAppWidget() {
                     )
                 }
             }
+            val checks = home.checks
+            if (checks != null) {
+                item {
+                    Column(modifier = GlanceModifier.fillMaxWidth().clickable(open)) {
+                        Heading(context.getString(R.string.money_checks))
+                        if (checks.count > 0) {
+                            FeedText(
+                                if (hidden) context.resources.getQuantityString(R.plurals.money_checks_out_hidden, checks.count, checks.count)
+                                else context.resources.getQuantityString(
+                                    R.plurals.money_checks_out, checks.count, checks.count, MoneyFormat.amount(checks.total)
+                                ),
+                                12.sp, colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                items(checks.out) { check -> CheckRow(check, hidden, weekDay, shortDay, open) }
+                if (checks.count > checks.out.size) {
+                    item {
+                        FeedText(
+                            context.getString(R.string.money_more, checks.count - checks.out.size), 13.sp, colors.primary, medium = true,
+                            modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 6.dp)
+                        )
+                    }
+                }
+                item {
+                    FeedText(
+                        context.getString(R.string.money_check_add), 13.sp, colors.primary, medium = true,
+                        modifier = GlanceModifier.fillMaxWidth().clickable(addCheck).padding(vertical = 6.dp)
+                    )
+                }
+            }
             item { Heading(context.getString(R.string.money_home_coming)) }
             if (home.coming.isEmpty()) {
                 item {
@@ -312,6 +345,33 @@ class MoneyWidget : GlanceAppWidget() {
                 }
             }
         }
+    }
+
+    /** "Check 1042 to Dana" with when it should clear, or when it was written. */
+    @Composable
+    private fun CheckRow(check: CheckFeed, hidden: Boolean, weekDay: DateTimeFormatter, shortDay: DateTimeFormatter, open: Action) {
+        val context = LocalContext.current
+        val colors = GlanceTheme.colors
+        val payee = check.payee
+        val number = check.number
+        val title = when {
+            number != null && payee != null -> context.getString(R.string.money_check_number_to, number, payee)
+            payee != null -> context.getString(R.string.money_check_to, payee)
+            number != null -> context.getString(R.string.money_check_number, number)
+            else -> context.getString(R.string.money_check)
+        }
+        val expected = check.expectedOn?.takeIf { !it.isBefore(LocalDate.now()) }
+        val written = check.writtenOn
+        val line = when {
+            check.stale && written != null -> context.getString(R.string.money_check_stale, shortDay.format(written))
+            expected != null -> context.getString(R.string.money_check_clears, weekDay.format(expected))
+            written != null -> context.getString(R.string.money_check_written, shortDay.format(written))
+            else -> null
+        }
+        FlowRow(
+            title, line, if (check.stale) colors.error else colors.onSurfaceVariant,
+            MoneyFormat.amount(check.amount, hidden), colors.onSurface, null, colors.onSurfaceVariant, open
+        )
     }
 
     @Composable
@@ -611,6 +671,8 @@ class MoneyWidget : GlanceAppWidget() {
         // Small on purpose: the picture travels inside the widget update (see RowBudget).
         const val SPARK_W = 480
         const val SPARK_H = 96
+        // Money opens its "Add a check" form on this address, also after a sign-in.
+        const val ADD_CHECK_PATH = "/?check=new"
     }
 }
 

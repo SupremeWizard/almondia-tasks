@@ -69,6 +69,23 @@
     <string name="money_home_on_the_way">On the way</string>
     <string name="money_home_expected">Expected %1$s</string>
     <string name="money_home_expected_late">Expected %1$s, not seen yet</string>
+    <string name="money_checks">Checks</string>
+    <plurals name="money_checks_out">
+        <item quantity="one">%1$d check not cashed, %2$s</item>
+        <item quantity="other">%1$d checks not cashed, %2$s</item>
+    </plurals>
+    <plurals name="money_checks_out_hidden">
+        <item quantity="one">%1$d check not cashed</item>
+        <item quantity="other">%1$d checks not cashed</item>
+    </plurals>
+    <string name="money_check">Check</string>
+    <string name="money_check_to">Check to %1$s</string>
+    <string name="money_check_number">Check %1$s</string>
+    <string name="money_check_number_to">Check %1$s to %2$s</string>
+    <string name="money_check_clears">Expected to clear %1$s</string>
+    <string name="money_check_written">Written %1$s</string>
+    <string name="money_check_stale">Written %1$s, not cashed yet</string>
+    <string name="money_check_add">+ Add a check</string>
     <string name="money_home_coming">Coming up</string>
     <string name="money_home_nothing">Nothing is expected yet</string>
     <string name="money_home_estimate">%1$s, estimate</string>

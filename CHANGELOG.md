@@ -5,6 +5,14 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.4] - 2026-12-26
+
+### Added
+- Money widget, Home view: checks written and not cashed yet, with how many are out and their total, each check's payee, amount and the day it should clear, and "+ Add a check", which opens Money on its form for a new check. Shown once Money sends checks. The feed's new part is described in docs/WIDGET-FEEDS.md
+
+### Changed
+- The version is now a plain 1.6.4, and its release tag v1.6.4, without the "-almond5.1" ending. Obtainium could not compare the old form with the version Android reports, so it showed the version it believed it had installed (a "pseudo-version") even when the install had not gone through
+
 ## [1.6.3-almond5.1] - 2026-12-25
 
 ### Fixed

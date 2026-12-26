@@ -522,6 +522,44 @@ class ScreenshotTest {
         }
     )
 
+    /** Checks written and not cashed, as Money 0.40.0 sends them, and the way to add one. */
+    @Test
+    fun t96_checksLight() = feedShot("96_checks_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME,
+        expect = listOf("Checks", "3 checks not cashed, $1,875", "Check 1042 to Sample Plumber", "Expected to clear", "$425", "Check to Sample School", "not cashed yet", "$1,200"),
+        reject = listOf("Dana"))
+
+    @Test
+    fun t97_checksDarkHidden() = feedShot("97_checks_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME, hide = true,
+        expect = listOf("3 checks not cashed", "Check 1042 to Sample Plumber", com.baer.hado.feed.MoneyFormat.HIDDEN), reject = listOf("$1,875", "$425", "$1,200"))
+
+    /** No check is out: only the heading and the way to add one. A Money from before checks shows neither. */
+    @Test
+    fun t98_checksNoneAndOlderMoney() {
+        feedShot("98_checks_none", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "none"), view = MoneyView.HOME,
+            expect = listOf("Checks", "+ Add a check", "Coming up"), reject = listOf("not cashed"),
+            afterCapture = { widgetView ->
+                // The tap must ask for Money's form for a new check. The start is caught here, so no browser opens.
+                var asked: String? = null
+                val monitor = object : android.app.Instrumentation.ActivityMonitor() {
+                    override fun onStartActivity(intent: Intent): android.app.Instrumentation.ActivityResult? {
+                        if (intent.action != Intent.ACTION_VIEW) return null
+                        asked = intent.dataString
+                        return android.app.Instrumentation.ActivityResult(0, null)
+                    }
+                }
+                instrumentation.addMonitor(monitor)
+                try {
+                    tapText(widgetView, "+ Add a check")
+                    repeat(20) { if (asked == null) Thread.sleep(500) }
+                } finally {
+                    instrumentation.removeMonitor(monitor)
+                }
+                Log.i(TAG, "feed tap add check: asked=$asked " + if (asked == "https://money.example.com/?check=new") "PASS" else "FAIL")
+            })
+        feedShot("99_checks_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME,
+            expect = listOf("Coming up"), reject = listOf("Add a check", "Checks"))
+    }
+
     @Test
     fun t84_cardsLight() = feedShot("84_cards_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS,
         expect = listOf("Owed on cards", "$4,318", "$2,340 spent this month", "$2,105 by this day last month", "$311 pending in 4 charges", "Sample Travel \u2022\u20221234", "Recent"))
@@ -790,7 +828,7 @@ class ScreenshotTest {
     }
 
     /** [home]: "covered", "short" (a transfer is needed) or "absent" (a Money from before the Home view). */
-    private fun sampleMoney(positions: Int, home: String = "covered", coming: Int = 9, cards: Boolean = true, oneCard: Boolean = false): String {
+    private fun sampleMoney(positions: Int, home: String = "covered", coming: Int = 9, cards: Boolean = true, oneCard: Boolean = false, checks: String = "absent"): String {
         val today = LocalDate.now()
         val short = home == "short"
         val names = listOf("Sample Electric", "Sample Mortgage", "Sample Card", "Sample Water", "Sample Insurance", "Sample Internet")
@@ -820,7 +858,16 @@ class ScreenshotTest {
                 mapOf<String, Any?>("from" to "Sample Brokerage", "amount" to 150_000 * it, "expectedOn" to today.plusDays(it.toLong()).toString(), "overdue" to (it == 2))
             } else emptyList<Map<String, Any?>>()),
             "coming" to rows, "more" to 6, "attention" to if (short) 2 else 0
-        )
+        ) + when (checks) {
+            // As Money sends them: positive amounts, a first name for who entered it, which the widget does not show.
+            "some" -> mapOf<String, Any?>("checks" to mapOf<String, Any?>("total" to 187_500, "count" to 3, "out" to listOf(
+                mapOf<String, Any?>("payee" to "Sample Plumber", "amount" to 42_500, "writtenOn" to today.minusDays(2).toString(), "expectedOn" to today.plusDays(3).toString(), "number" to "1042", "by" to "Dana", "stale" to false),
+                mapOf<String, Any?>("payee" to "Sample School", "amount" to 120_000, "writtenOn" to today.minusDays(70).toString(), "expectedOn" to null, "number" to null, "by" to "Dana", "stale" to true),
+                mapOf<String, Any?>("payee" to "Sample Gardener", "amount" to 25_000, "writtenOn" to today.minusDays(1).toString(), "expectedOn" to null, "number" to "1043", "by" to null, "stale" to false)
+            )))
+            "none" -> mapOf<String, Any?>("checks" to mapOf<String, Any?>("total" to 0, "count" to 0, "out" to emptyList<Any?>()))
+            else -> emptyMap()
+        }
         val points = (0..89).map { i ->
             val wave = Math.sin(i / 7.0) * 900_000 + i * 45_000
             mapOf<String, Any?>("on" to today.minusDays(89L - i).toString(), "net" to 120_000_000 + wave.toLong())

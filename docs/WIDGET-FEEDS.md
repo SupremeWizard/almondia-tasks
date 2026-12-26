@@ -84,7 +84,8 @@ The checking account as Money's Home page shows it: the balance, how far it hold
   "onTheWay": [ { "from": "Savings", "amount": 150000, "expectedOn": "2026-01-16", "overdue": false } ],
   "coming": [ { "on": "2026-01-17", "label": "Electric", "amount": -8400, "balance": 771600, "kind": "bill", "estimate": true } ],
   "more": 12,
-  "attention": 2
+  "attention": 2,
+  "checks": { "total": 42500, "count": 1, "out": [ { "payee": "Plumber", "amount": 42500, "writtenOn": "2026-01-10", "expectedOn": "2026-01-18", "number": "1042", "stale": false } ] }
 }
 ```
 
@@ -96,6 +97,7 @@ The checking account as Money's Home page shows it: the balance, how far it hold
 - `transfers`: transfers still to make, up to 5. `onTheWay`: transfers already sent that have not arrived, up to 5.
 - `coming`: payments and deposits ahead in the order they are counted, first 25; `amount` is negative for money out, `balance` is what checking holds after it, `kind` is `bill`, `item` or `transfer`. `more` is how many were left out.
 - `attention`: how many things Money wants looked at. Only the number, the texts stay in Money.
+- `checks` (optional, from app 1.6.4): checks written and not cashed yet. `total` and `count` cover all of them, `out` holds up to 10 with `payee`, `amount` (cents, written without a sign), `writtenOn`, `expectedOn` (the day it should clear, or null), `number` (digits only) and `stale` (out for a long time). The widget lists them under "Checks" with "+ Add a check", which opens `/?check=new` in the browser. Leave `checks` out and the widget shows neither. Who entered a check is not shown.
 - Account names and the labels of payments are in this part, which the totals above don't have. No account numbers.
 - Taps open `/`.
 

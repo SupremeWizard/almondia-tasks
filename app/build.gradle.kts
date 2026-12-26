@@ -21,8 +21,8 @@ android {
         applicationId = "com.almond5.tasks"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1008
-        versionName = "1.6.3-almond5.1"
+        versionCode = 1009
+        versionName = "1.6.4"
 
         manifestPlaceholders["appAuthRedirectScheme"] = "hado"
 
