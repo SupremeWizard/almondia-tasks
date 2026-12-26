@@ -1,5 +1,6 @@
 package com.baer.hado.feed
 
+import com.baer.hado.widget.MoneyView
 import com.baer.hado.widget.TileKind
 import com.baer.hado.widget.TileLooks
 import org.junit.Assert.assertEquals
@@ -436,5 +437,51 @@ class FeedTest {
         assertEquals(looks.hueOf("Sample Books"), looks.hueOf("SAMPLE BOOKS"))
         assertTrue(looks.hueOf("Sample Books") in 0..359)
         assertTrue(looks.hueOf("Dana Levin") != looks.hueOf("Sam Ortiz"))
+    }
+
+    @Test
+    fun `parts Money keeps from a person are dropped, also when an answer still carries them`() {
+        val worth = """"worth":{"net":100,"assets":150,"debts":50}"""
+        val portfolio = """"portfolio":{"value":500}"""
+        val home = """"home":{"checking":{"name":"Checking","balance":100}}"""
+        // As Money sends it for a viewer: the two parts as null, and named in "hidden".
+        val viewer = FeedParser.money("""{"v":1,"worth":null,"portfolio":null,$home,"hidden":["worth","portfolio"]}""")!!
+        assertNull(viewer.worth)
+        assertNull(viewer.portfolio)
+        assertEquals(100L, viewer.home!!.balance)
+        assertEquals(setOf(MoneyPart.WORTH, MoneyPart.PORTFOLIO), viewer.hidden)
+        // The list decides, not what else is in the answer.
+        val leaky = FeedParser.money("""{"v":1,$worth,$portfolio,$home,"hidden":["worth","portfolio","nonsense",7]}""")!!
+        assertNull(leaky.worth)
+        assertNull(leaky.portfolio)
+        assertEquals(setOf(MoneyPart.WORTH, MoneyPart.PORTFOLIO), leaky.hidden)
+        // No list, an empty one, or something that is not a list: everything, as before.
+        for (tail in listOf("", ""","hidden":[]""", ""","hidden":"worth"""", ""","hidden":null""")) {
+            val all = FeedParser.money("""{"v":1,$worth,$portfolio,$home$tail}""")!!
+            assertEquals(100L, all.worth!!.net)
+            assertEquals(500L, all.portfolio!!.value)
+            assertTrue(all.hidden.isEmpty())
+        }
+        // Everything withheld is still an answer, so the widget can say so instead of calling it an error.
+        val nothing = FeedParser.money("""{"v":1,"hidden":["home","worth","portfolio","cards"]}""")!!
+        assertEquals(4, nothing.hidden.size)
+    }
+
+    @Test
+    fun `the Money widget offers only the tabs a person may see`() {
+        val all = emptySet<MoneyPart>()
+        val viewer = setOf(MoneyPart.WORTH, MoneyPart.PORTFOLIO)
+        assertEquals(listOf(MoneyView.HOME, MoneyView.NET_WORTH, MoneyView.PORTFOLIO, MoneyView.CARDS), MoneyView.shown(all))
+        assertEquals(listOf(MoneyView.HOME, MoneyView.CARDS), MoneyView.shown(viewer))
+        // A tab picked earlier stays, unless it was taken away since.
+        assertEquals(MoneyView.PORTFOLIO, MoneyView.pick("PORTFOLIO", hasHome = true, hidden = all))
+        assertEquals(MoneyView.HOME, MoneyView.pick("PORTFOLIO", hasHome = true, hidden = viewer))
+        assertEquals(MoneyView.CARDS, MoneyView.pick("CARDS", hasHome = true, hidden = viewer))
+        // Nothing picked yet: Home once Money sends it, else Net worth, else whatever is left.
+        assertEquals(MoneyView.HOME, MoneyView.pick(null, hasHome = true, hidden = all))
+        assertEquals(MoneyView.NET_WORTH, MoneyView.pick(null, hasHome = false, hidden = all))
+        assertEquals(MoneyView.HOME, MoneyView.pick(null, hasHome = false, hidden = viewer))
+        assertEquals(MoneyView.CARDS, MoneyView.pick(null, hasHome = true, hidden = setOf(MoneyPart.HOME, MoneyPart.WORTH, MoneyPart.PORTFOLIO)))
+        assertNull(MoneyView.pick("HOME", hasHome = true, hidden = MoneyPart.entries.toSet()))
     }
 }

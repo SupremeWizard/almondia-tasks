@@ -38,8 +38,13 @@ data class MoneyFeed(
     val homeSent: Boolean = false,
     val cards: CardsFeed? = null,
     /** False for a Money version from before the Cards view. */
-    val cardsSent: Boolean = false
+    val cardsSent: Boolean = false,
+    /** Parts Money keeps from this person on purpose. Their tabs are not shown, and nothing of them is kept. */
+    val hidden: Set<MoneyPart> = emptySet()
 )
+
+/** The parts of Money's answer, by the names Money uses for them. */
+enum class MoneyPart(val key: String) { HOME("home"), WORTH("worth"), PORTFOLIO("portfolio"), CARDS("cards") }
 
 /** Amounts are in cents. */
 data class WorthFeed(
@@ -248,8 +253,17 @@ object FeedParser {
         }
         val home = root["home"].obj()?.let { homePart(it) }
         val cards = root["cards"].obj()?.let { cardsPart(it) }
-        return if (worth == null && portfolio == null && home == null && cards == null) null
-        else MoneyFeed(worth, portfolio, home, homeSent = root.has("home"), cards = cards, cardsSent = root.has("cards"))
+        // Money decides who sees what. A part it names here is dropped even if an answer should still carry it.
+        val hidden = root.array("hidden").orEmpty()
+            .mapNotNull { e -> e.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString }
+            .mapNotNull { name -> MoneyPart.entries.firstOrNull { it.key == name } }
+            .toSet()
+        return if (worth == null && portfolio == null && home == null && cards == null && hidden.isEmpty()) null
+        else MoneyFeed(
+            worth.takeUnless { MoneyPart.WORTH in hidden }, portfolio.takeUnless { MoneyPart.PORTFOLIO in hidden },
+            home.takeUnless { MoneyPart.HOME in hidden }, homeSent = root.has("home"),
+            cards = cards.takeUnless { MoneyPart.CARDS in hidden }, cardsSent = root.has("cards"), hidden = hidden
+        )
     }
 
     private fun cardsPart(c: JsonObject): CardsFeed? {

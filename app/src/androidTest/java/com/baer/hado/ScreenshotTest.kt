@@ -774,6 +774,24 @@ class ScreenshotTest {
         Regex("START u0 \\{act=android\\.intent\\.action\\.VIEW dat=https://money\\.example\\.com")
             .findAll(shell("logcat -d -s ActivityTaskManager:I", log = false)).count()
 
+    /** A viewer's answer: Money keeps Net worth and Portfolio back, and the widget has no tabs for them. */
+    @Test
+    fun t9b_viewerSeesHomeAndCardsOnly() {
+        feedShot("9b_viewer_home", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some", viewer = true), view = null,
+            expect = listOf("Home", "Cards", "Sample Checking", "$8,412", "Checks"), reject = listOf("Net worth", "Portfolio", "$1,241,376", "$632,145"),
+            afterCapture = { widgetView ->
+                tapText(widgetView, "Cards")
+                val switched = waitForText(widgetView, "Owed on cards")
+                Thread.sleep(1000)
+                capture("9c_viewer_cards")
+                val clean = !onWidget(widgetView, "Net worth") && !onWidget(widgetView, "Portfolio")
+                Log.i(TAG, "feed tap viewer cards tab: switched=$switched clean=$clean " + if (switched && clean) "PASS" else "FAIL")
+            })
+        // A tab picked before the views were taken away does not bring them back.
+        feedShot("9d_viewer_after_portfolio", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12, viewer = true), view = MoneyView.PORTFOLIO,
+            expect = listOf("Home", "Cards", "Sample Checking"), reject = listOf("Net worth", "Portfolio", "total gain", "No portfolio"))
+    }
+
     @Test
     fun t84_cardsLight() = feedShot("84_cards_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS,
         expect = listOf("Owed on cards", "$4,318", "$2,340 spent this month", "$2,105 by this day last month", "$311 pending in 4 charges", "Next due", "Sample Travel \u2022\u20221234", "Sample Store"))
@@ -1044,7 +1062,10 @@ class ScreenshotTest {
     }
 
     /** [home]: "covered", "short" (a transfer is needed) or "absent" (a Money from before the Home view). */
-    private fun sampleMoney(positions: Int, home: String = "covered", coming: Int = 9, cards: Boolean = true, oneCard: Boolean = false, checks: String = "absent"): String {
+    private fun sampleMoney(
+        positions: Int, home: String = "covered", coming: Int = 9, cards: Boolean = true, oneCard: Boolean = false, checks: String = "absent",
+        viewer: Boolean = false
+    ): String {
         val today = LocalDate.now()
         val short = home == "short"
         val names = listOf("Sample Electric", "Sample Mortgage", "Sample Card", "Sample Water", "Sample Insurance", "Sample Internet")
@@ -1089,7 +1110,7 @@ class ScreenshotTest {
             mapOf<String, Any?>("on" to today.minusDays(89L - i).toString(), "net" to 120_000_000 + wave.toLong())
         }
         val net = points.last()["net"] as Long
-        return gson.toJson(
+        val all = gson.toJson(
             (if (homePart == null) emptyMap<String, Any?>() else mapOf<String, Any?>("home" to homePart)) +
                 (if (cards) mapOf<String, Any?>("cards" to sampleCards(today, full = coming > 20, oneCard = oneCard)) else emptyMap<String, Any?>()) + mapOf<String, Any?>(
                 "v" to 1,
@@ -1107,6 +1128,13 @@ class ScreenshotTest {
                 )
             )
         )
+        if (!viewer) return all
+        // As Money answers a viewer: the two parts as null, and named in "hidden".
+        val answer = com.google.gson.JsonParser.parseString(all).asJsonObject
+        answer.add("worth", com.google.gson.JsonNull.INSTANCE)
+        answer.add("portfolio", com.google.gson.JsonNull.INSTANCE)
+        answer.add("hidden", com.google.gson.JsonArray().apply { add("worth"); add("portfolio") })
+        return answer.toString()
     }
 
     private fun sampleCards(today: LocalDate, full: Boolean, oneCard: Boolean = false): Map<String, Any?> {

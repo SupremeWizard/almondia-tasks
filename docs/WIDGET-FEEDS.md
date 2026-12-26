@@ -124,6 +124,19 @@ The credit cards as Money's Cards page shows them: what is owed, this month's sp
 - Never full card numbers. No people, and not who spent what.
 - Taps open `/cards`.
 
+## Keeping views from a person
+
+From app 1.7.1 Money's answer may carry a top-level list `hidden` with the names of the parts it keeps from the person the token belongs to: any of `"home"`, `"worth"`, `"portfolio"`, `"cards"`.
+
+```json
+{ "v": 1, "worth": null, "portfolio": null, "home": { "checking": { "name": "Checking", "balance": 841200 } }, "hidden": ["worth", "portfolio"] }
+```
+
+- The widget shows no tab for a part named in `hidden`, drops that part even if the answer still carries it, and never opens on it. With one view left it shows no tab row.
+- The list only tells the widget what to leave out. Keeping the numbers from that person is Money's job: it must not send them, since an older app version ignores the list and the answer is saved on the phone.
+- Send the hidden parts as `null` or leave them out; both read the same. No list, an empty list, or anything that is not a list of names: all four views, as before. A name the app does not know is ignored.
+- Whose token it is, and what that person may see, is decided by Money for each request. The app has no setting for it.
+
 ## Icons on the widgets
 
 From app 1.7.0 each row starts with a small tile. The feeds carry no categories, so the widget picks the picture from whole words of the row's label ("Electric" gives a bolt, "Mortgage" a bank, "Grocer" a cart); a transfer, a check, money coming in and a credit card have their own. A label it has no picture for gets its first letter. Nothing in the feed needs to change for this.

@@ -58,6 +58,7 @@ import com.baer.hado.feed.HomeFeed
 import com.baer.hado.feed.HomeRow
 import com.baer.hado.feed.HomeTransfer
 import com.baer.hado.feed.MoneyFormat
+import com.baer.hado.feed.MoneyPart
 import com.baer.hado.feed.PortfolioFeed
 import com.baer.hado.feed.PositionFeed
 import com.baer.hado.feed.WorthFeed
@@ -67,7 +68,25 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-enum class MoneyView { HOME, NET_WORTH, PORTFOLIO, CARDS }
+enum class MoneyView(val part: MoneyPart) {
+    HOME(MoneyPart.HOME), NET_WORTH(MoneyPart.WORTH), PORTFOLIO(MoneyPart.PORTFOLIO), CARDS(MoneyPart.CARDS);
+
+    companion object {
+        /** The tabs for an answer that keeps [hidden] from this person, in their usual order. */
+        fun shown(hidden: Set<MoneyPart>): List<MoneyView> = entries.filter { it.part !in hidden }
+
+        /**
+         * The view to draw: the tab that was picked, if this person may still see it; else Home, as in Money
+         * itself, once Money sends it; else the first tab there is. Null when Money shows this person nothing.
+         */
+        fun pick(saved: String?, hasHome: Boolean, hidden: Set<MoneyPart>): MoneyView? {
+            val shown = shown(hidden)
+            return shown.firstOrNull { it.name == saved }
+                ?: (if (hasHome) HOME else NET_WORTH).takeIf { it in shown }
+                ?: shown.firstOrNull()
+        }
+    }
+}
 
 /** Home (the checking account and what is coming up), Net worth, Portfolio and Cards, switched with the tabs at the top. */
 class MoneyWidget : GlanceAppWidget() {
@@ -86,9 +105,9 @@ class MoneyWidget : GlanceAppWidget() {
         val address = store.address(FeedKind.MONEY)
         val feed = store.json(FeedKind.MONEY)?.let(FeedParser::money)
         val hidden = store.hideAmounts
-        // Until a tab is picked: Home, as in Money itself, once Money sends it.
-        val view = MoneyView.entries.firstOrNull { it.name == saved }
-            ?: if (feed?.home != null) MoneyView.HOME else MoneyView.NET_WORTH
+        val hiddenParts = feed?.hidden.orEmpty()
+        val tabs = MoneyView.shown(hiddenParts)
+        val view = MoneyView.pick(saved, feed?.home != null, hiddenParts)
         val wide = feedWidgetWidthDp() >= WIDE_TABS_DP
         FeedWidgetFrame {
             FeedHeader(
@@ -109,14 +128,19 @@ class MoneyWidget : GlanceAppWidget() {
             if (feed == null) {
                 FeedProblem(FeedKind.MONEY, store.status(FeedKind.MONEY), name)
             } else {
-                Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                    Tab(R.drawable.ic_line_home, R.string.money_home, MoneyView.HOME, view, wide)
-                    Spacer(GlanceModifier.width(5.dp))
-                    Tab(R.drawable.ic_line_trend, R.string.money_net_worth, MoneyView.NET_WORTH, view, wide)
-                    Spacer(GlanceModifier.width(5.dp))
-                    Tab(R.drawable.ic_line_pie, R.string.money_portfolio, MoneyView.PORTFOLIO, view, wide)
-                    Spacer(GlanceModifier.width(5.dp))
-                    Tab(R.drawable.ic_line_card, R.string.money_cards, MoneyView.CARDS, view, wide)
+                // One tab is no choice: it is left out, and the view fills the widget.
+                if (tabs.size > 1) {
+                    Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                        tabs.forEachIndexed { i, tab ->
+                            if (i > 0) Spacer(GlanceModifier.width(5.dp))
+                            when (tab) {
+                                MoneyView.HOME -> Tab(R.drawable.ic_line_home, R.string.money_home, tab, view, wide)
+                                MoneyView.NET_WORTH -> Tab(R.drawable.ic_line_trend, R.string.money_net_worth, tab, view, wide)
+                                MoneyView.PORTFOLIO -> Tab(R.drawable.ic_line_pie, R.string.money_portfolio, tab, view, wide)
+                                MoneyView.CARDS -> Tab(R.drawable.ic_line_card, R.string.money_cards, tab, view, wide)
+                            }
+                        }
+                    }
                 }
                 val refresh = actionRunCallback<RefreshFeedsAction>()
                 val day = fetchDay(store, FeedKind.MONEY)
@@ -142,6 +166,7 @@ class MoneyWidget : GlanceAppWidget() {
                             context.getString(if (feed.cardsSent) R.string.money_no_cards else R.string.money_no_cards_view),
                             null, refresh
                         )
+                    null -> FeedMessage(context.getString(R.string.money_nothing_shown), null, refresh)
                 }
             }
         }
@@ -149,7 +174,7 @@ class MoneyWidget : GlanceAppWidget() {
 
     /** On a wide widget the icon sits beside the word; on a narrow one above it, so four tabs always fit. */
     @Composable
-    private fun RowScope.Tab(@DrawableRes icon: Int, label: Int, target: MoneyView, current: MoneyView, wide: Boolean) {
+    private fun RowScope.Tab(@DrawableRes icon: Int, label: Int, target: MoneyView, current: MoneyView?, wide: Boolean) {
         val colors = LocalFeedColors.current
         val selected = target == current
         val ink = if (selected) colors.onSelected else colors.muted

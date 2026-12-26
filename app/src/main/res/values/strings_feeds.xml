@@ -126,6 +126,7 @@
     <string name="money_on_day">on %1$s</string>
     <string name="money_total_gain">total gain</string>
     <string name="money_more">+%1$d more in Money</string>
+    <string name="money_nothing_shown">Money shows none of its views to you on this widget</string>
     <string name="money_no_worth">No net worth yet</string>
     <string name="money_no_portfolio">No portfolio yet</string>
     <string name="money_show_amounts">Show amounts</string>
