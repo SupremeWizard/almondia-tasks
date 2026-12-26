@@ -39,7 +39,7 @@ adb logcat -d > "$OUT/logcat.txt" || true
 adb logcat -d -b crash > "$OUT/crash.txt" || true
 set +x
 echo "===== release build checks ====="
-grep -E "A5Shots *: release build" "$OUT/logcat.txt" || echo "no release build lines"
+grep -E "A5Shots *: " "$OUT/logcat.txt" | grep -v "Saved /" | cut -c1-600 || echo "no release build lines"
 echo "===== errors ====="
 for f in "$OUT"/*.error.txt; do [ -f "$f" ] && { echo "--- $f"; head -60 "$f"; }; done
 grep -E "AndroidRuntime|FATAL EXCEPTION|Error in Glance App Widget|CertPathValidatorException|SSLHandshakeException" "$OUT/logcat.txt" | head -40
@@ -54,5 +54,5 @@ done
 PASSED=$(grep -cE "A5Shots *: release build .* PASS$" "$OUT/logcat.txt")
 FAILED=$(grep -cE "A5Shots *: release build .* FAIL$" "$OUT/logcat.txt")
 echo "release build checks: $PASSED passed, $FAILED failed"
-# 2 on the package, 2 connects, 2 widgets, 4 tabs, 1 on the reads.
-[ "$FAILED" -eq 0 ] && [ "$PASSED" -ge 11 ]
+# 2 on the package, 2 settings screens, 2 connects, 2 widgets, 4 tabs, 1 on the reads.
+[ "$FAILED" -eq 0 ] && [ "$PASSED" -ge 13 ]

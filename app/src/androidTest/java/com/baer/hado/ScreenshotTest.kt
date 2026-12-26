@@ -145,7 +145,12 @@ class ScreenshotTest {
         // A fresh screen each time: a second start would otherwise land on the screen that is already open.
         shell("am start -W --activity-new-task --activity-clear-task -n $RELEASE_ID/com.baer.hado.widget.FeedSettingsActivity --es feed_kind ${kind.name}")
         val title = if (kind == FeedKind.PEOPLE) "People widget" else "Money widget"
-        if (device.wait(Until.hasObject(By.pkg(RELEASE_ID).text(title)), 20_000) != true) error("the release build did not open its $title settings")
+        val opened = device.wait(Until.hasObject(By.pkg(RELEASE_ID).text(title)), 20_000) == true
+        Log.i(TAG, "release build settings screen for ${kind.host}: " + if (opened) "PASS" else "FAIL")
+        if (!opened) {
+            capture("r0${port % 10}_release_${kind.host}_not_opened")
+            Log.i(TAG, "release build screen texts: " + device.findObjects(By.pkg(RELEASE_ID)).mapNotNull { it.text }.take(30))
+        }
         val field = By.pkg(RELEASE_ID).clazz("android.widget.EditText")
         device.wait(Until.hasObject(field), 20_000)
         device.findObjects(field)[0].text = "https://127.0.0.1:$port"
