@@ -317,7 +317,9 @@ class MoneyWidget : GlanceAppWidget() {
                                 )
                             }
                         )
-                        if (checks.out.isNotEmpty()) {
+                        if (checks.out.isEmpty()) {
+                            Spacer(GlanceModifier.height(6.dp))
+                        } else {
                             FeedCard {
                                 FeedRows(checks.out) { CheckRow(it, hidden, weekDay, shortDay, open) }
                                 if (checks.count > checks.out.size) More(checks.count - checks.out.size, open)

@@ -139,6 +139,8 @@ class ScreenshotTest {
                         tapText(view, tab)
                         val switched = waitForText(view, sign)
                         Log.i(TAG, "release build tab $tab: " + if (switched) "PASS" else "FAIL")
+                        // The views change a moment before the screen does.
+                        Thread.sleep(1000)
                         capture("r1${i + 1}_release_money_" + tab.lowercase().replace(' ', '_'))
                     }
                 }
@@ -774,7 +776,7 @@ class ScreenshotTest {
 
     @Test
     fun t84_cardsLight() = feedShot("84_cards_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS,
-        expect = listOf("Owed on cards", "$4,318", "$2,340 spent this month", "$2,105 by this day last month", "$311 pending in 4 charges", "Next due", "Sample Travel \u2022\u20221234", "Recent"))
+        expect = listOf("Owed on cards", "$4,318", "$2,340 spent this month", "$2,105 by this day last month", "$311 pending in 4 charges", "Next due", "Sample Travel \u2022\u20221234", "Sample Store"))
 
     @Test
     fun t85_cardsDarkHidden() = feedShot("85_cards_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS, hide = true,
@@ -783,7 +785,7 @@ class ScreenshotTest {
     /** A short widget's worth of cards, so the payment and the refund rows are in the picture. */
     @Test
     fun t95_cardPaymentAndRefund() = feedShot("95_cards_payment_refund", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, oneCard = true), view = MoneyView.CARDS,
-        expect = listOf("Sample Card Payment", "$1,500", "Payment", "Sample Returns", "+$46", "Refund"), reject = listOf("-$1,500", "+$1,500"))
+        expect = listOf("Recent", "Sample Card Payment", "$1,500", "Payment", "Sample Returns", "+$46", "Refund"), reject = listOf("-$1,500", "+$1,500"))
 
     @Test
     fun t86_cardsFromOlderMoney() = feedShot("86_cards_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, cards = false), view = MoneyView.CARDS,
