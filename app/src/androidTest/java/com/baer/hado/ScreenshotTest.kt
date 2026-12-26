@@ -582,6 +582,7 @@ class ScreenshotTest {
         Log.i(
             TAG,
             "refresh spinner $label: shown=$shown buttonWhileTurning=$buttonWhileTurning gone=$gone buttonBack=$back " +
+                "after=${listOf("Can't update", "Updated").firstOrNull { onWidget(widgetView, it) }} " +
                 if (shown && !buttonWhileTurning && gone && back) "PASS" else "FAIL"
         )
     }
