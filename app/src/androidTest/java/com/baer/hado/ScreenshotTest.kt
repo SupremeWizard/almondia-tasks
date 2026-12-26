@@ -130,6 +130,8 @@ class ScreenshotTest {
             try {
                 connectRelease(FeedKind.MONEY, MONEY_PORT)
                 connectRelease(FeedKind.PEOPLE, PEOPLE_PORT)
+                device.pressHome()
+                settle()
                 releaseWidget("r10_release_money_home", "MoneyWidgetReceiver",
                     listOf("Sample Checking", "$8,412", "Covered for the next 45 days", "Checks", "3 checks not cashed, $1,875", "Check 1042 to Sample Plumber")) { view ->
                     val tabs = listOf("Cards" to "Owed on cards", "Net worth" to "Assets", "Portfolio" to "total gain", "Home" to "Sample Checking")
@@ -173,8 +175,7 @@ class ScreenshotTest {
         Thread.sleep(1000)
         capture("r0${port % 10}_release_${kind.host}_settings")
         Log.i(TAG, "release build connect ${kind.host}: " + if (connected) "PASS" else "FAIL")
-        device.pressBack()
-        device.pressHome()
+        // No Home press here: on a slow emulator it lands after the next screen has opened.
     }
 
     /** One of the release build's widgets in this build's widget host. */
