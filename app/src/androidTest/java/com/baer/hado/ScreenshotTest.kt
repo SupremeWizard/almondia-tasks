@@ -142,7 +142,10 @@ class ScreenshotTest {
 
     /** Types the test server's address and token into the release build's own settings screen. */
     private fun connectRelease(kind: FeedKind, port: Int) {
-        shell("am start -W -n $RELEASE_ID/com.baer.hado.widget.FeedSettingsActivity --es feed_kind ${kind.name}")
+        // A fresh screen each time: a second start would otherwise land on the screen that is already open.
+        shell("am start -W --activity-new-task --activity-clear-task -n $RELEASE_ID/com.baer.hado.widget.FeedSettingsActivity --es feed_kind ${kind.name}")
+        val title = if (kind == FeedKind.PEOPLE) "People widget" else "Money widget"
+        if (device.wait(Until.hasObject(By.pkg(RELEASE_ID).text(title)), 20_000) != true) error("the release build did not open its $title settings")
         val field = By.pkg(RELEASE_ID).clazz("android.widget.EditText")
         device.wait(Until.hasObject(field), 20_000)
         device.findObjects(field)[0].text = "https://127.0.0.1:$port"
@@ -154,6 +157,7 @@ class ScreenshotTest {
         Thread.sleep(1000)
         capture("r0${port % 10}_release_${kind.host}_settings")
         Log.i(TAG, "release build connect ${kind.host}: " + if (connected) "PASS" else "FAIL")
+        device.pressBack()
         device.pressHome()
     }
 
