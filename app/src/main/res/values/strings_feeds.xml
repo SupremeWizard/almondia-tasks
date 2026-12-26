@@ -47,21 +47,18 @@
     <string name="money_home">Home</string>
     <string name="money_checking">Checking</string>
     <string name="money_as_of">as of %1$s</string>
-    <string name="money_home_short">Without a transfer, checking falls to %1$s on %2$s.</string>
-    <string name="money_home_short_hidden">Without a transfer, checking runs low on %1$s.</string>
-    <plurals name="money_home_covered">
-        <item quantity="one">Covered for the next %1$d day. The lowest point is %2$s on %3$s.</item>
-        <item quantity="other">Covered for the next %1$d days. The lowest point is %2$s on %3$s.</item>
+    <string name="money_home_transfer_needed">Transfer needed</string>
+    <plurals name="money_home_covered_days">
+        <item quantity="one">Covered %1$d day</item>
+        <item quantity="other">Covered %1$d days</item>
     </plurals>
-    <plurals name="money_home_covered_hidden">
-        <item quantity="one">Covered for the next %1$d day.</item>
-        <item quantity="other">Covered for the next %1$d days.</item>
+    <string name="money_home_lowest">Lowest point</string>
+    <string name="money_home_lowest_on">%1$s on %2$s</string>
+    <plurals name="money_home_look">
+        <item quantity="one">%1$d to look at</item>
+        <item quantity="other">%1$d to look at</item>
     </plurals>
     <string name="money_home_trend">Checking over the days ahead</string>
-    <plurals name="money_home_attention">
-        <item quantity="one">%1$d thing needs a look in Money</item>
-        <item quantity="other">%1$d things need a look in Money</item>
-    </plurals>
     <string name="money_home_transfers">Transfers to make</string>
     <string name="money_home_from">From %1$s</string>
     <string name="money_home_send_by">Send by %1$s</string>
@@ -79,20 +76,24 @@
         <item quantity="other">%1$d checks not cashed</item>
     </plurals>
     <string name="money_check">Check</string>
-    <string name="money_check_to">Check to %1$s</string>
     <string name="money_check_number">Check %1$s</string>
-    <string name="money_check_number_to">Check %1$s to %2$s</string>
+    <string name="money_check_number_to">%1$s to %2$s</string>
     <string name="money_check_clears">Expected to clear %1$s</string>
     <string name="money_check_written">Written %1$s</string>
     <string name="money_check_stale">Written %1$s, not cashed yet</string>
-    <string name="money_check_add">+ Add a check</string>
+    <string name="money_check_add">Add a check</string>
+    <string name="money_check_photo">Check photo</string>
+    <string name="money_checks_none">None out</string>
     <string name="money_home_coming">Coming up</string>
     <string name="money_home_nothing">Nothing is expected yet</string>
-    <string name="money_home_estimate">%1$s, estimate</string>
+    <string name="money_home_estimate">estimate</string>
+    <string name="money_home_balance_after">Balance after</string>
     <string name="money_no_home">This Money version doesn\'t send the Home view yet</string>
     <string name="money_no_checking">No checking balance yet</string>
     <string name="money_cards">Cards</string>
     <string name="money_cards_owed">Owed on cards</string>
+    <string name="money_cards_next_due">Next due %1$s</string>
+    <string name="money_cards_past_due">Past due</string>
     <string name="money_cards_month">%1$s spent this month</string>
     <string name="money_cards_last_month">%1$s by this day last month</string>
     <plurals name="money_cards_pending">

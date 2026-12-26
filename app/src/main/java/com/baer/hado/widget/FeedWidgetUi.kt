@@ -11,6 +11,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -26,6 +27,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalGlanceId
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -100,13 +102,19 @@ internal fun FeedWidgetTheme(content: @Composable () -> Unit) {
     // stamp: without it a running session skips this and sends its old content over a fresh draw.
     currentState<Preferences>()
     val context = LocalContext.current
-    val forced: ColorScheme? = when (AppPreferencesManager.loadThemeMode(context)) {
-        ThemeMode.SYSTEM -> null
-        ThemeMode.LIGHT, ThemeMode.DARK ->
-            if (AppPreferencesManager.isDarkTheme(context)) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val mode = AppPreferencesManager.loadThemeMode(context)
+    val day = dynamicLightColorScheme(context)
+    val night = dynamicDarkColorScheme(context)
+    val forcedDark = if (mode == ThemeMode.SYSTEM) null else AppPreferencesManager.isDarkTheme(context)
+    val forced: ColorScheme? = when (forcedDark) {
+        null -> null
+        true -> night
+        false -> day
     }
-    if (forced == null) GlanceTheme(content = content)
-    else GlanceTheme(colors = M3ColorProviders(forced, forced), content = content)
+    CompositionLocalProvider(LocalFeedColors provides FeedColors.from(day, night, forcedDark)) {
+        if (forced == null) GlanceTheme(content = content)
+        else GlanceTheme(colors = M3ColorProviders(forced, forced), content = content)
+    }
 }
 
 /** Green for a gain, in the shade that reads on the theme's surface. A loss uses the theme's error color. */
@@ -124,13 +132,30 @@ internal fun changeColor(amount: Double): ColorProvider {
     }
 }
 
+/**
+ * How wide the launcher says the widget is, in dp; 0 when it does not say. Read when the widget is drawn: a
+ * resize shows at the next draw, which [FeedWidgetResize] asks for.
+ */
+@Composable
+internal fun feedWidgetWidthDp(): Int {
+    val context = LocalContext.current
+    val id = LocalGlanceId.current
+    return try {
+        AppWidgetManager.getInstance(context)
+            .getAppWidgetOptions(GlanceAppWidgetManager(context).getAppWidgetId(id))
+            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+    } catch (e: Exception) {
+        0
+    }
+}
+
 @Composable
 internal fun FeedWidgetFrame(content: @Composable () -> Unit) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
-            .background(GlanceTheme.colors.surface)
+            .background(LocalFeedColors.current.frame)
             .cornerRadius(android.R.dimen.system_app_widget_background_radius)
             .padding(14.dp)
     ) { content() }
@@ -203,7 +228,7 @@ internal fun FeedIconButton(@DrawableRes icon: Int, @StringRes description: Int,
 @Composable
 internal fun FeedRefreshButton() {
     if (RefreshSpinner.isOn(currentState<Preferences>(), FeedWidgetKeys.REFRESHING_UNTIL_KEY)) RefreshSpinnerBox(36.dp)
-    else FeedIconButton(R.drawable.ic_widget_refresh, R.string.cd_refresh, actionRunCallback<RefreshFeedsAction>())
+    else FeedIconButton(R.drawable.ic_line_refresh, R.string.cd_refresh, actionRunCallback<RefreshFeedsAction>())
 }
 
 /** Shown in place of data: what is missing, and a tap that leads to the fix. */

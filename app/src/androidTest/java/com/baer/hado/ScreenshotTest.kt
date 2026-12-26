@@ -133,7 +133,7 @@ class ScreenshotTest {
                 device.pressHome()
                 settle()
                 releaseWidget("r10_release_money_home", "MoneyWidgetReceiver",
-                    listOf("Sample Checking", "$8,412", "Covered for the next 45 days", "Checks", "3 checks not cashed, $1,875", "Check 1042 to Sample Plumber")) { view ->
+                    listOf("Sample Checking", "$8,412", "Covered 45 days", "Checks", "3 checks not cashed, $1,875", "1042 to Sample Plumber", "Check photo")) { view ->
                     val tabs = listOf("Cards" to "Owed on cards", "Net worth" to "Assets", "Portfolio" to "total gain", "Home" to "Sample Checking")
                     tabs.forEachIndexed { i, (tab, sign) ->
                         tapText(view, tab)
@@ -196,7 +196,7 @@ class ScreenshotTest {
                 val widgetView = widgetHost!!.createView(activity, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
                 container.addView(
                     widgetView,
-                    FrameLayout.LayoutParams((WIDGET_WIDTH_DP * density).toInt(), (WIDGET_HEIGHT_DP * density).toInt(), Gravity.CENTER)
+                    FrameLayout.LayoutParams((widthDp * density).toInt(), (WIDGET_HEIGHT_DP * density).toInt(), Gravity.CENTER)
                 )
                 hosted = widgetView
                 activity.addContentView(
@@ -680,15 +680,15 @@ class ScreenshotTest {
 
     @Test
     fun t76_homeLight() = feedShot("76_home_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME,
-        expect = listOf("Sample Checking", "$8,412", "Covered for the next 45 days", "Coming up", "Sample Electric"), reject = listOf("Transfers to make"))
+        expect = listOf("Sample Checking", "$8,412", "Covered 45 days", "Lowest point", "$2,513 on", "Coming up", "Balance after", "Sample Electric"), reject = listOf("Transfers to make", "to look at", "Add a check"))
 
     @Test
     fun t77_homeDarkNeedsTransfer() = feedShot("77_home_dark_transfer", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12, home = "short"), view = MoneyView.HOME,
-        expect = listOf("Without a transfer, checking falls to -$1,240", "2 things need a look", "Transfers to make", "From Sample Savings", "On the way"))
+        expect = listOf("Transfer needed", "-$1,240 on", "2 to look at", "Transfers to make", "From Sample Savings", "On the way"), reject = listOf("Covered"))
 
     @Test
     fun t78_homeHidden() = feedShot("78_home_hidden", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME, hide = true,
-        expect = listOf(com.baer.hado.feed.MoneyFormat.HIDDEN, "Covered for the next 45 days.", "Sample Electric"), reject = listOf("$8,412", "lowest point"))
+        expect = listOf(com.baer.hado.feed.MoneyFormat.HIDDEN, "Covered 45 days", "Lowest point", "Sample Electric"), reject = listOf("$8,412", "$2,513", "Balance after"))
 
     @Test
     fun t79_homeFromOlderMoney() = feedShot("79_home_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, home = "absent"), view = MoneyView.HOME,
@@ -715,23 +715,23 @@ class ScreenshotTest {
     /** Checks written and not cashed, as Money 0.40.0 sends them, and the way to add one. */
     @Test
     fun t96_checksLight() = feedShot("96_checks_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME,
-        expect = listOf("Checks", "3 checks not cashed, $1,875", "Check 1042 to Sample Plumber", "Expected to clear", "$425", "Check to Sample School", "not cashed yet", "$1,200", "+ Add a check"),
+        expect = listOf("Checks", "3 checks not cashed, $1,875", "1042 to Sample Plumber", "Expected to clear", "$425", "Sample School", "not cashed yet", "$1,200", "Add a check", "Check photo"),
         reject = listOf("Dana"))
 
     @Test
     fun t97_checksDarkHidden() = feedShot("97_checks_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME, hide = true,
-        expect = listOf("3 checks not cashed", "Check 1042 to Sample Plumber", com.baer.hado.feed.MoneyFormat.HIDDEN, "+ Add a check"), reject = listOf("$1,875", "$425", "$1,200"))
+        expect = listOf("3 checks not cashed", "1042 to Sample Plumber", com.baer.hado.feed.MoneyFormat.HIDDEN, "Add a check", "Check photo"), reject = listOf("$1,875", "$425", "$1,200"))
 
     /** No check is out: only the heading and the way to add one. A Money from before checks shows neither. */
     @Test
     fun t98_checksNoneAndOlderMoney() {
         feedShot("98_checks_none", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "none"), view = MoneyView.HOME,
-            expect = listOf("Checks", "+ Add a check", "Coming up"), reject = listOf("not cashed"),
+            expect = listOf("Checks", "None out", "Add a check", "Check photo", "Coming up"), reject = listOf("not cashed"),
             afterCapture = { widgetView ->
                 // The tap hands Money's address to the browser. Which page it asks for is checked in FeedTest;
                 // the system only tells the site here.
                 val before = shell("dumpsys activity activities", log = false).contains("dat=https://money.example.com")
-                tapText(widgetView, "+ Add a check")
+                tapText(widgetView, "Add a check")
                 var opened = false
                 repeat(20) {
                     if (!opened) {
@@ -744,12 +744,37 @@ class ScreenshotTest {
                 device.pressHome()
             })
         feedShot("99_checks_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME,
-            expect = listOf("Coming up"), reject = listOf("Add a check", "Checks"))
+            expect = listOf("Coming up"), reject = listOf("Add a check", "Check photo", "Checks"))
     }
+
+    /** A widget wide enough for the icon beside each tab's word, and the tap on the button for a picture of a check. */
+    @Test
+    fun t9a_wideTabsAndCheckPhoto() = feedShot("9a_home_wide", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME,
+        widthDp = 400, expect = listOf("Home", "Net worth", "Portfolio", "Cards", "Add a check", "Check photo", "Covered 45 days"),
+        afterCapture = { widgetView ->
+            // Which page the tap asks for is checked in FeedTest; here, that it hands Money's address to the browser.
+            val before = viewStarts()
+            tapText(widgetView, "Check photo")
+            var after = before
+            repeat(20) {
+                if (after == before) {
+                    Thread.sleep(500)
+                    after = viewStarts()
+                }
+            }
+            Log.i(TAG, "feed tap check photo: starts before=$before after=$after " + if (after > before) "PASS" else "FAIL")
+            device.pressBack()
+            device.pressHome()
+        })
+
+    /** How often the system was asked to show a page of the sample Money address. */
+    private fun viewStarts(): Int =
+        Regex("START u0 \\{act=android\\.intent\\.action\\.VIEW dat=https://money\\.example\\.com")
+            .findAll(shell("logcat -d -s ActivityTaskManager:I", log = false)).count()
 
     @Test
     fun t84_cardsLight() = feedShot("84_cards_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS,
-        expect = listOf("Owed on cards", "$4,318", "$2,340 spent this month", "$2,105 by this day last month", "$311 pending in 4 charges", "Sample Travel \u2022\u20221234", "Recent"))
+        expect = listOf("Owed on cards", "$4,318", "$2,340 spent this month", "$2,105 by this day last month", "$311 pending in 4 charges", "Next due", "Sample Travel \u2022\u20221234", "Recent"))
 
     @Test
     fun t85_cardsDarkHidden() = feedShot("85_cards_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS, hide = true,
@@ -887,7 +912,7 @@ class ScreenshotTest {
     private fun feedShot(
         name: String, mode: ThemeMode, kind: FeedKind, json: String?, status: FeedStatus = FeedStatus.OK,
         view: MoneyView? = null, hide: Boolean = false, expect: List<String> = emptyList(), reject: List<String> = emptyList(),
-        turning: Boolean = false, afterCapture: ((android.view.View) -> Unit)? = null
+        turning: Boolean = false, widthDp: Int = WIDGET_WIDTH_DP, afterCapture: ((android.view.View) -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val store = FeedStore(context)
@@ -902,6 +927,8 @@ class ScreenshotTest {
         }
         // Binding starts a real read of the made-up address; put the sample back after it has failed.
         if (!placed) Thread.sleep(8000)
+        // The widget lays its tabs out for the width the launcher reports.
+        AppWidgetManager.getInstance(context).updateAppWidgetOptions(appWidgetId, widgetOptions(widthDp))
         if (json != null) store.saveAnswer(kind, json)
         if (status != FeedStatus.OK && status != FeedStatus.NOT_SET_UP) store.saveFailure(kind, status)
         val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
@@ -930,7 +957,7 @@ class ScreenshotTest {
                 val widgetView = widgetHost!!.createView(activity, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
                 container.addView(
                     widgetView,
-                    FrameLayout.LayoutParams((WIDGET_WIDTH_DP * density).toInt(), (WIDGET_HEIGHT_DP * density).toInt(), Gravity.CENTER)
+                    FrameLayout.LayoutParams((widthDp * density).toInt(), (WIDGET_HEIGHT_DP * density).toInt(), Gravity.CENTER)
                 )
                 hosted = widgetView
                 activity.addContentView(
@@ -1434,14 +1461,14 @@ class ScreenshotTest {
         }
     }
 
-    private fun widgetOptions() = Bundle().apply {
-        putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, WIDGET_WIDTH_DP)
-        putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, WIDGET_WIDTH_DP)
+    private fun widgetOptions(widthDp: Int = WIDGET_WIDTH_DP) = Bundle().apply {
+        putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
+        putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)
         putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, WIDGET_HEIGHT_DP)
         putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, WIDGET_HEIGHT_DP)
         putParcelableArrayList(
             AppWidgetManager.OPTION_APPWIDGET_SIZES,
-            arrayListOf(SizeF(WIDGET_WIDTH_DP.toFloat(), WIDGET_HEIGHT_DP.toFloat()))
+            arrayListOf(SizeF(widthDp.toFloat(), WIDGET_HEIGHT_DP.toFloat()))
         )
     }
 

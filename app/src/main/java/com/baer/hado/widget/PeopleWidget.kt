@@ -1,13 +1,16 @@
 package com.baer.hado.widget
 
 import android.content.Context
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
+import androidx.glance.ColorFilter
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -20,6 +23,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -27,6 +31,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.unit.ColorProvider
 import com.baer.hado.R
@@ -91,12 +96,12 @@ class PeopleWidget : GlanceAppWidget() {
                     // Yesterday's people must never pass for today's.
                     FeedText(
                         context.getString(R.string.people_from_day, feed.date?.let(DateTimeFormatter.ofPattern("EEEE, MMM d")::format).orEmpty()),
-                        13.sp, GlanceTheme.colors.error, medium = true, modifier = GlanceModifier.padding(bottom = 6.dp)
+                        13.sp, LocalFeedColors.current.bad, medium = true, modifier = GlanceModifier.padding(bottom = 6.dp)
                     )
                 }
             }
             items(feed.people, itemId = { stableId(it.id) }) { person ->
-                Column(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) { PersonCard(person, address) }
+                Column(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp)) { PersonCard(person, address) }
             }
         }
     }
@@ -104,58 +109,70 @@ class PeopleWidget : GlanceAppWidget() {
     @Composable
     private fun PersonCard(person: TodayPerson, address: String) {
         val context = LocalContext.current
-        val colors = GlanceTheme.colors
+        val colors = LocalFeedColors.current
         Column(
             modifier = GlanceModifier
                 .fillMaxWidth()
-                .background(colors.surfaceVariant)
-                .cornerRadius(android.R.dimen.system_app_widget_inner_radius)
+                .background(colors.card)
+                .cornerRadius(18.dp)
                 .clickable(openPage(address, "/people/${person.id}"))
-                .padding(horizontal = 12.dp, vertical = 9.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                FeedText(person.name, 15.sp, colors.onSurface, medium = true, modifier = GlanceModifier.defaultWeight())
+                // The same color for the same person every day.
+                FeedTile(null, person.name, 36.dp, round = true)
+                Spacer(GlanceModifier.width(10.dp))
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    FeedText(person.name, 15.sp, colors.text, medium = true)
+                    if (person.event != null) FeedText(person.event, 12.sp, colors.muted)
+                }
                 if (person.at != null) {
                     Spacer(GlanceModifier.width(8.dp))
-                    FeedText(
-                        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(person.at.atZone(ZoneId.systemDefault())),
-                        13.sp, colors.primary, medium = true
-                    )
+                    Box(
+                        modifier = GlanceModifier.background(colors.selected).cornerRadius(12.dp).padding(horizontal = 9.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        FeedText(
+                            DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(person.at.atZone(ZoneId.systemDefault())),
+                            12.sp, colors.onSelected, medium = true
+                        )
+                    }
                 }
             }
-            if (person.event != null) FeedText(person.event, 12.sp, colors.onSurfaceVariant)
+            Spacer(GlanceModifier.height(3.dp))
             person.ask.forEach { line ->
-                val (label, color) = when (line.kind) {
-                    AskKind.ASK -> R.string.people_ask to colors.primary
-                    AskKind.OWE -> R.string.people_owe to colors.error
-                    AskKind.REPLY -> R.string.people_reply to colors.error
+                when (line.kind) {
+                    AskKind.ASK -> Line(R.drawable.ic_line_message, context.getString(R.string.people_ask), colors.accent, line.text)
+                    AskKind.OWE -> Line(R.drawable.ic_line_arrow_right, context.getString(R.string.people_owe), colors.bad, line.text)
+                    AskKind.REPLY -> Line(R.drawable.ic_line_mail, context.getString(R.string.people_reply), colors.bad, line.text)
                 }
-                Line(context.getString(label), color, line.text)
             }
-            person.know.forEach { Line(context.getString(R.string.people_know), colors.onSurfaceVariant, it) }
+            person.know.forEach { Line(R.drawable.ic_line_info, context.getString(R.string.people_know), colors.muted, it) }
             if (person.privateCount > 0) {
                 Line(
-                    context.getString(R.string.people_private), colors.onSurfaceVariant,
+                    R.drawable.ic_line_lock, context.getString(R.string.people_private), colors.muted,
                     context.resources.getQuantityString(R.plurals.people_private_count, person.privateCount, person.privateCount)
                 )
             }
             if (person.ask.isEmpty() && person.know.isEmpty() && person.privateCount == 0) {
-                Spacer(GlanceModifier.height(3.dp))
-                FeedText(context.getString(R.string.people_nothing_noted), 13.sp, colors.onSurfaceVariant)
+                FeedText(context.getString(R.string.people_nothing_noted), 13.sp, colors.muted, modifier = GlanceModifier.padding(top = 3.dp))
             }
         }
     }
 
     @Composable
-    private fun Line(label: String, color: ColorProvider, text: String) {
-        Row(modifier = GlanceModifier.fillMaxWidth().padding(top = 3.dp)) {
+    private fun Line(@DrawableRes icon: Int, label: String, color: ColorProvider, text: String) {
+        Row(modifier = GlanceModifier.fillMaxWidth().padding(top = 4.dp)) {
+            Box(modifier = GlanceModifier.width(20.dp).padding(top = 2.dp)) {
+                Image(ImageProvider(icon), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(color))
+            }
             FeedText(label, 12.sp, color, medium = true, modifier = GlanceModifier.width(LABEL_WIDTH).padding(top = 1.dp))
-            FeedText(text, 13.sp, GlanceTheme.colors.onSurface, maxLines = 2, modifier = GlanceModifier.defaultWeight())
+            FeedText(text, 13.sp, LocalFeedColors.current.text, maxLines = 2, modifier = GlanceModifier.defaultWeight())
         }
     }
 
     private companion object {
-        val LABEL_WIDTH = 58.dp
+        val LABEL_WIDTH = 56.dp
     }
 }
 
@@ -168,6 +185,14 @@ class PeopleWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onUpdate(context: Context, appWidgetManager: android.appwidget.AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
         FeedWidgetWorker.schedule(context)
+    }
+
+    // The tabs and rows are laid out for the width the launcher reports, so a resize is drawn again.
+    override fun onAppWidgetOptionsChanged(
+        context: Context, appWidgetManager: android.appwidget.AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        FeedWidgets.requestRedraw(context, FeedKind.PEOPLE)
     }
 
     override fun onDisabled(context: Context) {

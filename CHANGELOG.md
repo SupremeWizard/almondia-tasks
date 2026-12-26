@@ -5,6 +5,19 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-26
+
+### Changed
+- People and Money widgets: a new look after the web apps. Rows sit in cards on a quiet background, each row starts with a small colored tile holding a line icon (a bank for a mortgage, a bolt for power, a cart for groceries, a card in its own color for each credit card), and headings and tabs carry icons. A name the widget has no picture for gets its first letter in a color of its own. The pictures are picked from the words of a name, since the feeds carry no categories
+- Money widget, Home view, redesigned: the checking account in one card with a badge that says "Covered 45 days" or "Transfer needed", the lowest point beside the balance and marked with a dot on the graph; buttons for "Add a check", "Check photo" and how many things Money wants looked at; then checks not cashed, and what is coming up grouped by day with the balance after each payment
+- Money widget, Cards view: a badge with the next due day, or "Past due"
+- People widget: each person with their initial in a color of their own, the time as a badge, and an icon for what to ask, what you owe, mail to answer, what to know and private notes
+- Money's tabs show the icon beside the word on a widget at least 372 dp wide and above it on a narrower one, so four tabs always fit
+- ToDo widget: the refresh button uses the same line icon
+
+### Added
+- Money widget: "Check photo" opens Money on its step for a picture of a check, where Money fills the form from it. The app itself never sees the picture
+
 ## [1.6.4] - 2026-12-26
 
 ### Added

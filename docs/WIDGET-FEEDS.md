@@ -97,7 +97,7 @@ The checking account as Money's Home page shows it: the balance, how far it hold
 - `transfers`: transfers still to make, up to 5. `onTheWay`: transfers already sent that have not arrived, up to 5.
 - `coming`: payments and deposits ahead in the order they are counted, first 25; `amount` is negative for money out, `balance` is what checking holds after it, `kind` is `bill`, `item` or `transfer`. `more` is how many were left out.
 - `attention`: how many things Money wants looked at. Only the number, the texts stay in Money.
-- `checks` (optional, from app 1.6.4): checks written and not cashed yet. `total` and `count` cover all of them, `out` holds up to 10 with `payee`, `amount` (cents, written without a sign), `writtenOn`, `expectedOn` (the day it should clear, or null), `number` (digits only) and `stale` (out for a long time). The widget lists them under "Checks" with "+ Add a check", which opens `/?check=new` in the browser. Leave `checks` out and the widget shows neither. Who entered a check is not shown.
+- `checks` (optional, from app 1.6.4): checks written and not cashed yet. `total` and `count` cover all of them, `out` holds up to 10 with `payee`, `amount` (cents, written without a sign), `writtenOn`, `expectedOn` (the day it should clear, or null), `number` (digits only) and `stale` (out for a long time). The widget lists them under "Checks". With `checks` in the answer it also shows the buttons "Add a check", which opens `/?check=new` in the browser, and from app 1.7.0 "Check photo", which opens `/?check=photo` (Money's form on its step for a picture of the check; the app never handles the picture). Leave `checks` out and the widget shows none of this. Who entered a check is not shown.
 - Account names and the labels of payments are in this part, which the totals above don't have. No account numbers.
 - Taps open `/`.
 
@@ -123,3 +123,7 @@ The credit cards as Money's Cards page shows them: what is owed, this month's sp
 - `recent`: newest first, first 25 of the last 60 days; `amount` is negative for a charge and for a payment, positive for a refund; `kind` is `charge`, `refund` or `payment`; `card` is that card's last four digits, or its name. `more` is how many were left out.
 - Never full card numbers. No people, and not who spent what.
 - Taps open `/cards`.
+
+## Icons on the widgets
+
+From app 1.7.0 each row starts with a small tile. The feeds carry no categories, so the widget picks the picture from whole words of the row's label ("Electric" gives a bolt, "Mortgage" a bank, "Grocer" a cart); a transfer, a check, money coming in and a credit card have their own. A label it has no picture for gets its first letter. Nothing in the feed needs to change for this.

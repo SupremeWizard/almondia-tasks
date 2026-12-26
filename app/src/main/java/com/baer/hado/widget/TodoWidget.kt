@@ -445,7 +445,7 @@ class TodoWidget : GlanceAppWidget() {
                     HeaderIconButton(R.drawable.ic_widget_mic, R.string.cd_voice_input, micAction, buttonSize)
                 }
                 if (RefreshSpinner.isOn(currentState<Preferences>(), TodoWidgetKeys.REFRESHING_UNTIL_KEY)) RefreshSpinnerBox(buttonSize)
-                else HeaderIconButton(R.drawable.ic_widget_refresh, R.string.cd_refresh, actionRunCallback<RefreshAction>(), buttonSize)
+                else HeaderIconButton(R.drawable.ic_line_refresh, R.string.cd_refresh, actionRunCallback<RefreshAction>(), buttonSize)
                 Spacer(GlanceModifier.width(4.dp))
                 AddButton(addAction, buttonSize)
             }

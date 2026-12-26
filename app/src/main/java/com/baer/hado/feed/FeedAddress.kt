@@ -6,6 +6,9 @@ object FeedAddress {
     /** Money opens its form for a new check on this page, also after a sign-in. */
     const val ADD_CHECK = "/?check=new"
 
+    /** The same form, opened on its step for a picture of the check. Money reads the picture; this app never sees it. */
+    const val CHECK_PHOTO = "/?check=photo"
+
     /** A page of the web app at the saved [address]. [path] is fixed or a checked id, never text from a feed. */
     fun page(address: String, path: String): String = address.trimEnd('/') + path
 
