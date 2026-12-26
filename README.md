@@ -7,6 +7,7 @@ assignee and category color, and checkboxes that complete items through the hous
 Companion app's Tasks & Reminders page.
 
 - Install: [Obtainium](https://github.com/ImranR98/Obtainium), add this repo's URL, install the latest release.
+- Releases are tagged `vX.Y.Z`, the same as the app's version name, so Obtainium can compare the release with the version Android reports as installed.
 - Design and acceptance tests: [docs/ALMONDIA-SPEC.md](docs/ALMONDIA-SPEC.md).
 - Builds: every push runs CI (build, unit tests, lint, emulator smoke test); tags `v*` publish a signed APK.
 - Works with any Home Assistant too: without the Almondia headers and service it behaves like HAdo.
