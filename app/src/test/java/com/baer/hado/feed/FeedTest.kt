@@ -1,5 +1,7 @@
 package com.baer.hado.feed
 
+import com.baer.hado.widget.TileKind
+import com.baer.hado.widget.TileLooks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -400,35 +402,34 @@ class FeedTest {
 
     @Test
     fun `a tile is picked from whole words of a name`() {
-        val looks = com.baer.hado.widget.TileLooks
-        val kind = com.baer.hado.widget.TileKind
-        assertEquals(kind.UTILITIES, looks.ofName("Sample Electric"))
-        assertEquals(kind.UTILITIES, looks.ofName("City Water and Sewer"))
-        assertEquals(kind.BANK, looks.ofName("Sample Mortgage"))
-        assertEquals(kind.CARD, looks.ofName("Sample Card"))
-        assertEquals(kind.CARD, looks.ofName("Sample Store Card"))
-        assertEquals(kind.INSURANCE, looks.ofName("Sample Insurance"))
-        assertEquals(kind.PHONE, looks.ofName("Sample Internet"))
-        assertEquals(kind.GROCERIES, looks.ofName("Sample Grocer"))
-        assertEquals(kind.FOOD, looks.ofName("Sample Diner"))
-        assertEquals(kind.FOOD, looks.ofName("Corner Coffee"))
-        assertEquals(kind.INCOME, looks.ofName("Sample Paycheck"))
-        assertEquals(kind.HOME, looks.ofName("Sample Plumber"))
+        val looks = TileLooks
+        assertEquals(TileKind.UTILITIES, looks.ofName("Sample Electric"))
+        assertEquals(TileKind.UTILITIES, looks.ofName("City Water and Sewer"))
+        assertEquals(TileKind.BANK, looks.ofName("Sample Mortgage"))
+        assertEquals(TileKind.CARD, looks.ofName("Sample Card"))
+        assertEquals(TileKind.CARD, looks.ofName("Sample Store Card"))
+        assertEquals(TileKind.INSURANCE, looks.ofName("Sample Insurance"))
+        assertEquals(TileKind.PHONE, looks.ofName("Sample Internet"))
+        assertEquals(TileKind.GROCERIES, looks.ofName("Sample Grocer"))
+        assertEquals(TileKind.FOOD, looks.ofName("Sample Diner"))
+        assertEquals(TileKind.FOOD, looks.ofName("Corner Coffee"))
+        assertEquals(TileKind.INCOME, looks.ofName("Sample Paycheck"))
+        assertEquals(TileKind.HOME, looks.ofName("Sample Plumber"))
         // Parts of words do not count: a carpet is not a car or a pet, and coffee is not a fee.
         assertNull(looks.ofName("Carpet Warehouse"))
         assertNull(looks.ofName("Sample Books"))
-        assertEquals(kind.BANK, looks.ofGroup("Cash"))
-        assertEquals(kind.INVESTING, looks.ofGroup("Investments"))
-        assertEquals(kind.INVESTING, looks.ofGroup("Retirement"))
-        assertEquals(kind.HOME, looks.ofGroup("Property"))
-        assertEquals(kind.CARD, looks.ofGroup("Cards"))
-        assertEquals(kind.BANK, looks.ofGroup("Mortgage"))
+        assertEquals(TileKind.BANK, looks.ofGroup("Cash"))
+        assertEquals(TileKind.INVESTING, looks.ofGroup("Investments"))
+        assertEquals(TileKind.INVESTING, looks.ofGroup("Retirement"))
+        assertEquals(TileKind.HOME, looks.ofGroup("Property"))
+        assertEquals(TileKind.CARD, looks.ofGroup("Cards"))
+        assertEquals(TileKind.BANK, looks.ofGroup("Mortgage"))
         assertNull(looks.ofGroup("Other"))
     }
 
     @Test
     fun `a name without a picture gets its first letter and a steady color`() {
-        val looks = com.baer.hado.widget.TileLooks
+        val looks = TileLooks
         assertEquals("S", looks.letter("sample Books"))
         assertEquals("4", looks.letter("  401 Main"))
         assertEquals("?", looks.letter("--"))

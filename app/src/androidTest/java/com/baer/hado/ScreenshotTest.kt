@@ -196,7 +196,7 @@ class ScreenshotTest {
                 val widgetView = widgetHost!!.createView(activity, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
                 container.addView(
                     widgetView,
-                    FrameLayout.LayoutParams((widthDp * density).toInt(), (WIDGET_HEIGHT_DP * density).toInt(), Gravity.CENTER)
+                    FrameLayout.LayoutParams((WIDGET_WIDTH_DP * density).toInt(), (WIDGET_HEIGHT_DP * density).toInt(), Gravity.CENTER)
                 )
                 hosted = widgetView
                 activity.addContentView(
