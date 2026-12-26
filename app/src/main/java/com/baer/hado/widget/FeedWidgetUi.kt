@@ -64,6 +64,8 @@ import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedStatus
 import com.baer.hado.feed.FeedStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -80,13 +82,19 @@ internal object FeedWidgetKeys {
     val REFRESHING_UNTIL_KEY = longPreferencesKey("feed_refreshing_until")
 }
 
+private val publishLock = Mutex()
+
 /** Draws [id] from the saved data at once, then lets Glance's session take over (see [TodoWidget.publish]). */
 internal suspend fun publishFeedWidget(widget: GlanceAppWidget, context: Context, id: GlanceId) {
     try {
-        updateAppWidgetState(context, id) { it[FeedWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis() }
-        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val manager = AppWidgetManager.getInstance(context)
-        manager.updateAppWidget(appWidgetId, widget.compose(context, id, manager.getAppWidgetOptions(appWidgetId)))
+        // One at a time: a tap, a finished read and a resize can ask at the same moment, and two draws of one
+        // widget at once do not get along.
+        publishLock.withLock {
+            updateAppWidgetState(context, id) { it[FeedWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis() }
+            val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+            val manager = AppWidgetManager.getInstance(context)
+            manager.updateAppWidget(appWidgetId, widget.compose(context, id, manager.getAppWidgetOptions(appWidgetId)))
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
