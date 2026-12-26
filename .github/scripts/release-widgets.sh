@@ -17,6 +17,12 @@ adb push "$CA" /data/local/tmp/cacerts/
 adb shell 'mount -t tmpfs tmpfs /system/etc/security/cacerts && cp /data/local/tmp/cacerts/* /system/etc/security/cacerts/ && chown root:root /system/etc/security/cacerts/* && chmod 644 /system/etc/security/cacerts/* && chcon u:object_r:system_file:s0 /system/etc/security/cacerts/*'
 adb shell "ls /system/etc/security/cacerts | wc -l; ls -l /system/etc/security/cacerts/$(basename "$CA")"
 
+# The emulator says it has booted before its services have finished starting. A widget placed in that window
+# can stay on its first layout, so wait until the widget service has finished its start-up pass.
+for i in $(seq 1 60); do
+  adb logcat -d -s AppWidgetServiceImpl:I | grep -q "Processing of handleUserUnlocked" && break
+  sleep 2
+done
 adb shell svc power stayon true || true
 adb shell input keyevent KEYCODE_WAKEUP || true
 adb shell wm dismiss-keyguard || true
@@ -47,6 +53,10 @@ for f in "$OUT"/*.error.txt; do [ -f "$f" ] && { echo "--- $f"; head -60 "$f"; }
 grep -E "AndroidRuntime|FATAL EXCEPTION|Error in Glance App Widget|CertPathValidatorException|SSLHandshakeException" "$OUT/logcat.txt" | head -40
 echo "===== the release build's own log ====="
 grep -E "Glance|WM-|WorkerWrapper|AppWidgetService|SessionWorker|com\.almond5\.tasks[^.]" "$OUT/logcat.txt" | grep -v "A5Shots\|UiDevice\|HibernationPolicy\|won.t be persisted" | cut -c1-320 | tail -150
+echo "===== the release build's own process ====="
+for p in $(grep -oE "Start proc [0-9]+:com\.almond5\.tasks/" "$OUT/logcat.txt" | grep -oE "[0-9]+" | sort -u); do
+  grep -E "^[0-9-]+ +[0-9:.]+ +$p " "$OUT/logcat.txt" | grep -v "ziparchive\|nativeloader\|GraphicsEnvironment" | cut -c1-300 | tail -80
+done
 echo "===== crash buffer ====="
 head -60 "$OUT/crash.txt"
 for f in "$OUT"/*.png; do

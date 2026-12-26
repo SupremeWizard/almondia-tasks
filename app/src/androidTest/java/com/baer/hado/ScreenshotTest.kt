@@ -206,12 +206,21 @@ class ScreenshotTest {
             // The release build draws it in its own process; on a slow emulator its turn can take a while.
             val started = System.currentTimeMillis()
             var tries = 0
+            var nudges = 0
             while (!onWidget(hosted!!, expect.first()) && System.currentTimeMillis() - started < 90_000) {
                 Thread.sleep(500)
-                // Ask again now and then, as a launcher does when it lays the widget out.
-                if (++tries % 30 == 0) AppWidgetManager.getInstance(context).updateAppWidgetOptions(appWidgetId, widgetOptions())
+                if (++tries % 60 == 0) {
+                    // Still on its first layout after 30 s: say what the system holds for it, then give it a new
+                    // size, as a launcher does when the widget is resized.
+                    val state = shell("dumpsys appwidget", log = false).lines().filter { it.contains("$RELEASE_ID/") || it.contains("views=") }
+                    Log.i(TAG, "release build $name not drawn yet; the system holds: " + state.take(12).joinToString(" | ") { it.trim().take(160) })
+                    nudges++
+                    AppWidgetManager.getInstance(context).updateAppWidgetOptions(
+                        appWidgetId, widgetOptions().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, WIDGET_HEIGHT_DP + nudges) }
+                    )
+                }
             }
-            Log.i(TAG, "release build $name drawn after ${(System.currentTimeMillis() - started) / 1000} s")
+            Log.i(TAG, "release build $name drawn after ${(System.currentTimeMillis() - started) / 1000} s, new sizes given: $nudges")
             settle()
             capture(name)
             val missing = expect.filterNot { onWidget(hosted!!, it) }

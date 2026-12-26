@@ -6,6 +6,12 @@ APP_APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
 TEST_APK=$(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
 mkdir -p shots
 
+# The emulator says it has booted before its services have finished starting. A widget placed in that window
+# can stay on its first layout, so wait until the widget service has finished its start-up pass.
+for i in $(seq 1 60); do
+  adb logcat -d -s AppWidgetServiceImpl:I | grep -q "Processing of handleUserUnlocked" && break
+  sleep 2
+done
 adb shell svc power stayon true || true
 adb shell input keyevent KEYCODE_WAKEUP || true
 adb shell wm dismiss-keyguard || true
