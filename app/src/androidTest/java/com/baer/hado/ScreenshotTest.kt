@@ -143,7 +143,7 @@ class ScreenshotTest {
     /** Types the test server's address and token into the release build's own settings screen. */
     private fun connectRelease(kind: FeedKind, port: Int) {
         // A fresh screen each time: a second start would otherwise land on the screen that is already open.
-        shell("am start -W --activity-new-task --activity-clear-task -n $RELEASE_ID/com.baer.hado.widget.FeedSettingsActivity --es feed_kind ${kind.name}")
+        shell("am start -W --activity-clear-task -n $RELEASE_ID/com.baer.hado.widget.FeedSettingsActivity --es feed_kind ${kind.name}")
         val title = if (kind == FeedKind.PEOPLE) "People widget" else "Money widget"
         val opened = device.wait(Until.hasObject(By.pkg(RELEASE_ID).text(title)), 20_000) == true
         Log.i(TAG, "release build settings screen for ${kind.host}: " + if (opened) "PASS" else "FAIL")
