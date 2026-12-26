@@ -255,6 +255,12 @@ class FeedTest {
         assertEquals("+1.2%", MoneyFormat.percent(0.0123))
         assertEquals("-0.5%", MoneyFormat.percent(-0.005))
         assertEquals("0.0%", MoneyFormat.percent(-0.0001))
+        // Cards view: a charge and a payment as the amount itself, a refund with a plus.
+        assertEquals("$13", MoneyFormat.cardRow(-1_250, charge = true))
+        assertEquals("$1,500", MoneyFormat.cardRow(-150_000, charge = false))
+        assertEquals("+$46", MoneyFormat.cardRow(4_599, charge = false))
+        assertEquals("$5", MoneyFormat.cardRow(500, charge = true))
+        assertTrue(MoneyFormat.cardRow(-150_000, charge = false, hidden = true).none { it.isDigit() })
         assertTrue(MoneyFormat.amount(123_456_700, hidden = true).none { it.isDigit() })
         assertTrue(MoneyFormat.change(123_456_700, hidden = true).none { it.isDigit() })
     }

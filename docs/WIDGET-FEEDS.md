@@ -118,6 +118,6 @@ The credit cards as Money's Cards page shows them: what is owed, this month's sp
 - `owed` is needed. `owed`, `pending`, `month`, `lastMonth` and a card's `balance`, `pending`, `statement` and `month` are positive sums.
 - `month`: spent this month so far. `lastMonth`: spent last month up to the same day.
 - `cards`: up to 12. `last4` is at most four digits, or left out; the widget drops anything longer, and never shows a card name or a `card` text with eight or more digits in it.
-- `recent`: newest first, first 25 of the last 60 days; `amount` is negative for a charge; `kind` is `charge`, `refund` or `payment`; `card` is that card's last four digits, or its name. `more` is how many were left out.
+- `recent`: newest first, first 25 of the last 60 days; `amount` is negative for a charge and for a payment, positive for a refund; `kind` is `charge`, `refund` or `payment`; `card` is that card's last four digits, or its name. `more` is how many were left out.
 - Never full card numbers. No people, and not who spent what.
 - Taps open `/cards`.

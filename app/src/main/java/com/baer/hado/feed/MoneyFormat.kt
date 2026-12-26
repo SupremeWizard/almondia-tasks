@@ -20,6 +20,13 @@ object MoneyFormat {
         return (if (cents > 0 && Math.round(cents / 100.0) != 0L) "+" else "") + amount(cents)
     }
 
+    /**
+     * A row of the Cards view. A charge is the amount itself, and so is a payment, which Money sends with a
+     * minus like a charge; money coming back to the card carries a plus.
+     */
+    fun cardRow(cents: Long, charge: Boolean, hidden: Boolean = false): String =
+        if (!charge && cents > 0) change(cents, hidden) else amount(abs(cents), hidden)
+
     /** [fraction] 0.0123 as "+1.2%". */
     fun percent(fraction: Double): String {
         val text = String.format(Locale.US, "%.1f%%", abs(fraction) * 100)

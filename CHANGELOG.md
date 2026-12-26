@@ -5,6 +5,11 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.3-almond5.1] - 2026-12-25
+
+### Fixed
+- Money widget, Cards view: a payment to a card is written as the amount paid in a quiet color, as Money sends it with a minus; 1.6.2 would have shown it as a negative amount in green
+
 ## [1.6.2-almond5.1] - 2026-12-25
 
 ### Added

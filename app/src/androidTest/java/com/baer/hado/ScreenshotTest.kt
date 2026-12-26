@@ -530,6 +530,11 @@ class ScreenshotTest {
     fun t85_cardsDarkHidden() = feedShot("85_cards_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS, hide = true,
         expect = listOf(com.baer.hado.feed.MoneyFormat.HIDDEN, "4 charges pending", "Sample Travel \u2022\u20221234"), reject = listOf("$4,318", "spent this month", "$2,518"))
 
+    /** A short widget's worth of cards, so the payment and the refund rows are in the picture. */
+    @Test
+    fun t95_cardPaymentAndRefund() = feedShot("95_cards_payment_refund", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, oneCard = true), view = MoneyView.CARDS,
+        expect = listOf("Sample Card Payment", "$1,500", "Payment", "Sample Returns", "+$46", "Refund"), reject = listOf("-$1,500", "+$1,500"))
+
     @Test
     fun t86_cardsFromOlderMoney() = feedShot("86_cards_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, cards = false), view = MoneyView.CARDS,
         expect = listOf("send the Cards view yet"), reject = listOf("Owed on cards"))
@@ -785,7 +790,7 @@ class ScreenshotTest {
     }
 
     /** [home]: "covered", "short" (a transfer is needed) or "absent" (a Money from before the Home view). */
-    private fun sampleMoney(positions: Int, home: String = "covered", coming: Int = 9, cards: Boolean = true): String {
+    private fun sampleMoney(positions: Int, home: String = "covered", coming: Int = 9, cards: Boolean = true, oneCard: Boolean = false): String {
         val today = LocalDate.now()
         val short = home == "short"
         val names = listOf("Sample Electric", "Sample Mortgage", "Sample Card", "Sample Water", "Sample Insurance", "Sample Internet")
@@ -823,7 +828,7 @@ class ScreenshotTest {
         val net = points.last()["net"] as Long
         return gson.toJson(
             (if (homePart == null) emptyMap<String, Any?>() else mapOf<String, Any?>("home" to homePart)) +
-                (if (cards) mapOf<String, Any?>("cards" to sampleCards(today, full = coming > 20)) else emptyMap<String, Any?>()) + mapOf<String, Any?>(
+                (if (cards) mapOf<String, Any?>("cards" to sampleCards(today, full = coming > 20, oneCard = oneCard)) else emptyMap<String, Any?>()) + mapOf<String, Any?>(
                 "v" to 1,
                 "worth" to mapOf<String, Any?>(
                     "net" to net, "assets" to net + 41_250_000, "debts" to 41_250_000, "points" to points,
@@ -841,7 +846,7 @@ class ScreenshotTest {
         )
     }
 
-    private fun sampleCards(today: LocalDate, full: Boolean): Map<String, Any?> {
+    private fun sampleCards(today: LocalDate, full: Boolean, oneCard: Boolean = false): Map<String, Any?> {
         val shops = listOf("Sample Bakery", "Sample Grocer", "Sample Fuel", "Sample Books", "Sample Diner", "Sample Hardware")
         val list = listOf(
             mapOf<String, Any?>("name" to "Sample Travel", "last4" to "1234", "balance" to 251_800, "pending" to 21_050, "statement" to 198_000, "dueOn" to today.plusDays(9).toString(), "month" to 140_000),
@@ -850,14 +855,15 @@ class ScreenshotTest {
         )
         return mapOf(
             "asOf" to today.toString(), "owed" to 431_800, "pending" to 31_050, "pendingCount" to 4, "month" to 234_000, "lastMonth" to 210_500,
-            "cards" to if (full) (1..12).map { list[it % 3] + mapOf<String, Any?>("name" to "Sample Card Number $it With A Long Name") } else list,
+            "cards" to if (full) (1..12).map { list[it % 3] + mapOf<String, Any?>("name" to "Sample Card Number $it With A Long Name") } else if (oneCard) list.take(1) else list,
             "recent" to (1..(if (full) 60 else 9)).map { i ->
                 mapOf<String, Any?>(
                     "on" to today.minusDays((i / 3).toLong()).toString(),
-                    "label" to if (i == 4) "Sample Card Payment" else if (i == 6) "Sample Returns" else shops[i % shops.size] + " #" + (100 + i),
-                    "amount" to if (i == 4) 150_000 else if (i == 6) 4_599 else -(1_250 + 3_700 * i),
-                    "kind" to if (i == 4) "payment" else if (i == 6) "refund" else "charge",
-                    "pending" to (i <= 2), "card" to if (i % 2 == 0) "1234" else "5678"
+                    "label" to if (i == 2) "Sample Card Payment" else if (i == 3) "Sample Returns" else shops[i % shops.size] + " #" + (100 + i),
+                    // A payment carries a minus, as Money sends it.
+                    "amount" to if (i == 2) -150_000 else if (i == 3) 4_599 else -(1_250 + 3_700 * i),
+                    "kind" to if (i == 2) "payment" else if (i == 3) "refund" else "charge",
+                    "pending" to (i <= 1), "card" to if (i % 2 == 0) "1234" else "5678"
                 )
             },
             "more" to 31

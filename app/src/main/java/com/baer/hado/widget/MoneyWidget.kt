@@ -418,9 +418,13 @@ class MoneyWidget : GlanceAppWidget() {
             title = charge.label,
             line = if (charge.pending) context.getString(R.string.money_cards_pending_row, where) else where,
             lineColor = colors.onSurfaceVariant,
-            // A charge is written as the amount itself; money coming back carries a plus.
-            amount = if (isCharge) MoneyFormat.amount(-charge.amount, hidden) else MoneyFormat.change(charge.amount, hidden),
-            amountColor = if (isCharge) colors.onSurface else good,
+            amount = MoneyFormat.cardRow(charge.amount, isCharge, hidden),
+            // Green only for money that came back; a payment is neither spending nor a gain.
+            amountColor = when {
+                isCharge -> colors.onSurface
+                charge.amount > 0 -> good
+                else -> colors.onSurfaceVariant
+            },
             under = when (charge.kind) {
                 ChargeKind.PAYMENT -> context.getString(R.string.money_cards_payment)
                 ChargeKind.REFUND -> context.getString(R.string.money_cards_refund)
