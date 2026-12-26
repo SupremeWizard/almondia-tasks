@@ -4,7 +4,7 @@
     <string name="widget_people_name">People</string>
     <string name="widget_people_description">Today\'s people, with what to know and what to ask</string>
     <string name="widget_money_name">Money</string>
-    <string name="widget_money_description">Checking, net worth and portfolio</string>
+    <string name="widget_money_description">Checking, net worth, portfolio and cards</string>
 
     <string name="feed_not_set_up">Connect %1$s to see it here.</string>
     <string name="feed_bad_token">%1$s didn\'t accept the widget token. Create a new one in its settings.</string>
@@ -74,6 +74,29 @@
     <string name="money_home_estimate">%1$s, estimate</string>
     <string name="money_no_home">This Money version doesn\'t send the Home view yet</string>
     <string name="money_no_checking">No checking balance yet</string>
+    <string name="money_cards">Cards</string>
+    <string name="money_cards_owed">Owed on cards</string>
+    <string name="money_cards_month">%1$s spent this month</string>
+    <string name="money_cards_last_month">%1$s by this day last month</string>
+    <plurals name="money_cards_pending">
+        <item quantity="one">%1$s pending in %2$d charge</item>
+        <item quantity="other">%1$s pending in %2$d charges</item>
+    </plurals>
+    <plurals name="money_cards_pending_hidden">
+        <item quantity="one">%1$d charge pending</item>
+        <item quantity="other">%1$d charges pending</item>
+    </plurals>
+    <string name="money_cards_due">%1$s due %2$s</string>
+    <string name="money_cards_due_hidden">Due %1$s</string>
+    <string name="money_cards_card_month">%1$s this month</string>
+    <string name="money_cards_card_pending">%1$s pending</string>
+    <string name="money_cards_recent">Recent</string>
+    <string name="money_cards_nothing">No charges in the last 60 days</string>
+    <string name="money_cards_pending_row">%1$s, pending</string>
+    <string name="money_cards_payment">Payment</string>
+    <string name="money_cards_refund">Refund</string>
+    <string name="money_no_cards_view">This Money version doesn\'t send the Cards view yet</string>
+    <string name="money_no_cards">No credit cards yet</string>
     <string name="money_net_worth">Net worth</string>
     <string name="money_portfolio">Portfolio</string>
     <string name="money_since">since %1$s</string>

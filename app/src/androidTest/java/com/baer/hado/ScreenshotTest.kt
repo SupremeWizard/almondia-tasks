@@ -523,6 +523,82 @@ class ScreenshotTest {
     )
 
     @Test
+    fun t84_cardsLight() = feedShot("84_cards_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS,
+        expect = listOf("Owed on cards", "$4,318", "$2,340 spent this month", "$2,105 by this day last month", "$311 pending in 4 charges", "Sample Travel \u2022\u20221234", "Recent"))
+
+    @Test
+    fun t85_cardsDarkHidden() = feedShot("85_cards_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS, hide = true,
+        expect = listOf(com.baer.hado.feed.MoneyFormat.HIDDEN, "4 charges pending", "Sample Travel \u2022\u20221234"), reject = listOf("$4,318", "spent this month", "$2,518"))
+
+    @Test
+    fun t86_cardsFromOlderMoney() = feedShot("86_cards_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, cards = false), view = MoneyView.CARDS,
+        expect = listOf("send the Cards view yet"), reject = listOf("Owed on cards"))
+
+    /** The Cards tab, then the refresh button: the circle turns while the read runs, and the button comes back. */
+    @Test
+    fun t87_cardsTabAndRefreshSpinner() = feedShot(
+        "87_before_cards_tab", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME,
+        afterCapture = { widgetView ->
+            tapText(widgetView, "Cards")
+            val switched = waitForText(widgetView, "Owed on cards")
+            Log.i(TAG, "feed tap cards tab: " + if (switched) "PASS" else "FAIL")
+            capture("88_after_cards_tab")
+            spinnerCheck("money", widgetView, "89_money_refreshing")
+        }
+    )
+
+    @Test
+    fun t90_todoRefreshSpinner() = widgetShot(
+        "90_widget_before_refresh", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA,
+        afterCapture = { widgetView -> spinnerCheck("todo", widgetView, "91_todo_refreshing") }
+    )
+
+    private fun spinnerCheck(label: String, widgetView: android.view.View, shot: String) {
+        fun button(): android.graphics.Rect? {
+            var box: android.graphics.Rect? = null
+            instrumentation.runOnMainSync { box = findDescription(widgetView, "Refresh") }
+            return box
+        }
+        val at = button()
+        if (at == null) {
+            Log.i(TAG, "refresh spinner $label: no refresh button on the widget FAIL")
+            return
+        }
+        device.click(at.centerX(), at.centerY())
+        var shown = false
+        for (i in 0 until 80) {
+            Thread.sleep(75)
+            if (onWidget(widgetView, "ProgressBar")) { shown = true; break }
+        }
+        val buttonWhileTurning = button() != null
+        if (shown) capture(shot)
+        var gone = false
+        for (i in 0 until 120) {
+            if (!onWidget(widgetView, "ProgressBar")) { gone = true; break }
+            Thread.sleep(500)
+        }
+        Thread.sleep(1500)
+        val back = button() != null && !onWidget(widgetView, "ProgressBar")
+        Log.i(
+            TAG,
+            "refresh spinner $label: shown=$shown buttonWhileTurning=$buttonWhileTurning gone=$gone buttonBack=$back " +
+                if (shown && !buttonWhileTurning && gone && back) "PASS" else "FAIL"
+        )
+    }
+
+    private fun findDescription(view: android.view.View, description: String): android.graphics.Rect? {
+        if (view.isShown && view.contentDescription?.toString() == description) {
+            val at = IntArray(2)
+            view.getLocationOnScreen(at)
+            return android.graphics.Rect(at[0], at[1], at[0] + view.width, at[1] + view.height)
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) findDescription(view.getChildAt(i), description)?.let { return it }
+        }
+        return null
+    }
+
+    @Test
     fun t73_moneySettingsLight() = feedSettingsShot("73_money_settings_light", ThemeMode.LIGHT, FeedKind.MONEY)
 
     @Test
@@ -539,7 +615,8 @@ class ScreenshotTest {
         val limit = com.baer.hado.widget.RowBudget.SHRINK_ABOVE_BYTES
         val cases = listOf(
             Triple("people", PeopleWidget(), null), Triple("net worth", MoneyWidget(), MoneyView.NET_WORTH),
-            Triple("portfolio", MoneyWidget(), MoneyView.PORTFOLIO), Triple("home", MoneyWidget(), MoneyView.HOME)
+            Triple("portfolio", MoneyWidget(), MoneyView.PORTFOLIO), Triple("home", MoneyWidget(), MoneyView.HOME),
+            Triple("cards", MoneyWidget(), MoneyView.CARDS)
         )
         for ((label, widget, view) in cases) {
             val state = mutablePreferencesOf(FeedWidgetKeys.RENDER_STAMP_KEY to 1L)
@@ -692,7 +769,7 @@ class ScreenshotTest {
     }
 
     /** [home]: "covered", "short" (a transfer is needed) or "absent" (a Money from before the Home view). */
-    private fun sampleMoney(positions: Int, home: String = "covered", coming: Int = 9): String {
+    private fun sampleMoney(positions: Int, home: String = "covered", coming: Int = 9, cards: Boolean = true): String {
         val today = LocalDate.now()
         val short = home == "short"
         val names = listOf("Sample Electric", "Sample Mortgage", "Sample Card", "Sample Water", "Sample Insurance", "Sample Internet")
@@ -729,7 +806,8 @@ class ScreenshotTest {
         }
         val net = points.last()["net"] as Long
         return gson.toJson(
-            (if (homePart == null) emptyMap<String, Any?>() else mapOf<String, Any?>("home" to homePart)) + mapOf<String, Any?>(
+            (if (homePart == null) emptyMap<String, Any?>() else mapOf<String, Any?>("home" to homePart)) +
+                (if (cards) mapOf<String, Any?>("cards" to sampleCards(today, full = coming > 20)) else emptyMap<String, Any?>()) + mapOf<String, Any?>(
                 "v" to 1,
                 "worth" to mapOf<String, Any?>(
                     "net" to net, "assets" to net + 41_250_000, "debts" to 41_250_000, "points" to points,
@@ -744,6 +822,29 @@ class ScreenshotTest {
                     "more" to 7
                 )
             )
+        )
+    }
+
+    private fun sampleCards(today: LocalDate, full: Boolean): Map<String, Any?> {
+        val shops = listOf("Sample Bakery", "Sample Grocer", "Sample Fuel", "Sample Books", "Sample Diner", "Sample Hardware")
+        val list = listOf(
+            mapOf<String, Any?>("name" to "Sample Travel", "last4" to "1234", "balance" to 251_800, "pending" to 21_050, "statement" to 198_000, "dueOn" to today.plusDays(9).toString(), "month" to 140_000),
+            mapOf<String, Any?>("name" to "Sample Cashback", "last4" to "5678", "balance" to 180_000, "pending" to 10_000, "month" to 94_000),
+            mapOf<String, Any?>("name" to "Sample Store", "balance" to 0, "pending" to 0, "month" to 0)
+        )
+        return mapOf(
+            "asOf" to today.toString(), "owed" to 431_800, "pending" to 31_050, "pendingCount" to 4, "month" to 234_000, "lastMonth" to 210_500,
+            "cards" to if (full) (1..12).map { list[it % 3] + mapOf<String, Any?>("name" to "Sample Card Number $it With A Long Name") } else list,
+            "recent" to (1..(if (full) 60 else 9)).map { i ->
+                mapOf<String, Any?>(
+                    "on" to today.minusDays((i / 3).toLong()).toString(),
+                    "label" to if (i == 4) "Sample Card Payment" else if (i == 6) "Sample Returns" else shops[i % shops.size] + " #" + (100 + i),
+                    "amount" to if (i == 4) 150_000 else if (i == 6) 4_599 else -(1_250 + 3_700 * i),
+                    "kind" to if (i == 4) "payment" else if (i == 6) "refund" else "charge",
+                    "pending" to (i <= 2), "card" to if (i % 2 == 0) "1234" else "5678"
+                )
+            },
+            "more" to 31
         )
     }
 

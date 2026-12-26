@@ -73,6 +73,8 @@ import androidx.glance.material3.ColorProviders as M3ColorProviders
 internal object FeedWidgetKeys {
     val RENDER_STAMP_KEY = longPreferencesKey("feed_render_stamp")
     val MONEY_VIEW_KEY = stringPreferencesKey("money_view")
+    /** Set by the refresh button, see [RefreshSpinner]. */
+    val REFRESHING_UNTIL_KEY = longPreferencesKey("feed_refreshing_until")
 }
 
 /** Draws [id] from the saved data at once, then lets Glance's session take over (see [TodoWidget.publish]). */
@@ -194,6 +196,13 @@ internal fun FeedIconButton(@DrawableRes icon: Int, @StringRes description: Int,
             colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant)
         )
     }
+}
+
+/** The refresh button, or the turning circle while the read it started is under way. */
+@Composable
+internal fun FeedRefreshButton() {
+    if (RefreshSpinner.isOn(currentState<Preferences>(), FeedWidgetKeys.REFRESHING_UNTIL_KEY)) RefreshSpinnerBox(36.dp)
+    else FeedIconButton(R.drawable.ic_widget_refresh, R.string.cd_refresh, actionRunCallback<RefreshFeedsAction>())
 }
 
 /** Shown in place of data: what is missing, and a tap that leads to the fix. */

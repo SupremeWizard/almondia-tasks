@@ -66,7 +66,7 @@ class PeopleWidget : GlanceAppWidget() {
                 open = if (store.isSetUp(FeedKind.PEOPLE)) openPage(address, "/")
                 else androidx.glance.appwidget.action.actionStartActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE))
             ) {
-                FeedIconButton(R.drawable.ic_widget_refresh, R.string.cd_refresh, actionRunCallback<RefreshFeedsAction>())
+                FeedRefreshButton()
             }
             val today = LocalDate.now(ZoneId.systemDefault())
             when {

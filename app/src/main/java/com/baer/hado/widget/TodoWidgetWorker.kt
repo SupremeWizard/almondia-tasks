@@ -34,7 +34,10 @@ class TodoWidgetWorker @AssistedInject constructor(
     private val gson = Gson()
 
     override suspend fun doWork(): Result {
-        if (!tokenManager.isLoggedIn) return Result.failure()
+        if (!tokenManager.isLoggedIn) {
+            TodoWidget.stopSpinner(context)
+            return Result.failure()
+        }
         val targetAppWidgetId = inputData
             .getInt(KEY_INPUT_APP_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             .takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
@@ -70,6 +73,8 @@ class TodoWidgetWorker @AssistedInject constructor(
             }
             if (allLists == null) {
                 anyFetchFailed = true
+                // The read failed; what is shown stays, and the refresh button comes back.
+                TodoWidget.stopSpinner(context, listOf(glanceId))
                 continue
             }
 
@@ -79,6 +84,7 @@ class TodoWidgetWorker @AssistedInject constructor(
                 prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] = appWidgetId.toString()
                 prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = localLists == null && accountId == null
             }
+            RefreshSpinner.stop(context, glanceId, TodoWidgetKeys.REFRESHING_UNTIL_KEY)
             TodoWidget().publish(context, glanceId)
         }
         // Retry before re-chaining: a REPLACE enqueue under this work's own name would cancel the retry.

@@ -27,6 +27,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -42,6 +43,7 @@ class FeedWidgetWorker @AssistedInject constructor(
         for (kind in FeedKind.entries) {
             if (FeedWidgets.ids(context, kind).isEmpty()) continue
             fetch(context, kind)
+            FeedWidgets.stopSpinner(context, kind)
             FeedWidgets.redraw(context, kind)
         }
         // No retry on a failed read: away from home without the VPN is normal, and the next round is near.
@@ -122,11 +124,36 @@ internal object FeedWidgets {
     }
 
     suspend fun redrawAll(context: Context) = FeedKind.entries.forEach { redraw(context, it) }
+
+    /** The refresh button was tapped: every People and Money widget shows the turning circle, since one read serves all. */
+    suspend fun startSpinner(context: Context) = FeedKind.entries.forEach { kind ->
+        ids(context, kind).forEach { RefreshSpinner.start(context, it, FeedWidgetKeys.REFRESHING_UNTIL_KEY) }
+        redraw(context, kind)
+    }
+
+    /** The read of [kind] is over, whatever came of it. The caller redraws. */
+    suspend fun stopSpinner(context: Context, kind: FeedKind) =
+        ids(context, kind).forEach { RefreshSpinner.stop(context, it, FeedWidgetKeys.REFRESHING_UNTIL_KEY) }
+
+    /** Puts the button back on widgets whose read never came back, for example when the system held the work. */
+    suspend fun clearStaleSpinners(context: Context) = FeedKind.entries.forEach { kind ->
+        val stale = ids(context, kind).filter { RefreshSpinner.isStale(context, it, FeedWidgetKeys.REFRESHING_UNTIL_KEY) }
+        stale.forEach { id ->
+            updateAppWidgetState(context, id) { it.remove(FeedWidgetKeys.REFRESHING_UNTIL_KEY) }
+            publishFeedWidget(if (kind == FeedKind.PEOPLE) PeopleWidget() else MoneyWidget(), context, id)
+        }
+    }
 }
 
 class RefreshFeedsAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        FeedWidgetWorker.refreshNow(context)
+        val app = context.applicationContext
+        FeedWidgets.startSpinner(app)
+        FeedWidgetWorker.refreshNow(app)
+        FeedWidgets.scope.launch {
+            delay(RefreshSpinner.SHOWN_MS + 1_000)
+            FeedWidgets.clearStaleSpinners(app)
+        }
     }
 }
 

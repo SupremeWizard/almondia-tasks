@@ -45,6 +45,10 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import com.baer.hado.R
+import com.baer.hado.feed.CardFeed
+import com.baer.hado.feed.CardsFeed
+import com.baer.hado.feed.ChargeFeed
+import com.baer.hado.feed.ChargeKind
 import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedParser
 import com.baer.hado.feed.FeedStore
@@ -61,9 +65,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-enum class MoneyView { HOME, NET_WORTH, PORTFOLIO }
+enum class MoneyView { HOME, NET_WORTH, PORTFOLIO, CARDS }
 
-/** Home (the checking account and what is coming up), Net worth and Portfolio, switched with the tabs at the top. */
+/** Home (the checking account and what is coming up), Net worth, Portfolio and Cards, switched with the tabs at the top. */
 class MoneyWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
@@ -97,17 +101,19 @@ class MoneyWidget : GlanceAppWidget() {
                         actionRunCallback<ToggleAmountsAction>()
                     )
                 }
-                FeedIconButton(R.drawable.ic_widget_refresh, R.string.cd_refresh, actionRunCallback<RefreshFeedsAction>())
+                FeedRefreshButton()
             }
             if (feed == null) {
                 FeedProblem(FeedKind.MONEY, store.status(FeedKind.MONEY), name)
             } else {
                 Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Tab(R.string.money_home, MoneyView.HOME, view)
-                    Spacer(GlanceModifier.width(6.dp))
+                    Spacer(GlanceModifier.width(4.dp))
                     Tab(R.string.money_net_worth, MoneyView.NET_WORTH, view)
-                    Spacer(GlanceModifier.width(6.dp))
+                    Spacer(GlanceModifier.width(4.dp))
                     Tab(R.string.money_portfolio, MoneyView.PORTFOLIO, view)
+                    Spacer(GlanceModifier.width(4.dp))
+                    Tab(R.string.money_cards, MoneyView.CARDS, view)
                 }
                 val refresh = actionRunCallback<RefreshFeedsAction>()
                 val day = fetchDay(store, FeedKind.MONEY)
@@ -124,6 +130,11 @@ class MoneyWidget : GlanceAppWidget() {
                         ?: FeedMessage(context.getString(R.string.money_no_worth), null, refresh)
                     MoneyView.PORTFOLIO -> feed.portfolio?.let { Portfolio(it, dayLabel, hidden, openPage(address, "/portfolio")) }
                         ?: FeedMessage(context.getString(R.string.money_no_portfolio), null, refresh)
+                    MoneyView.CARDS -> feed.cards?.let { Cards(it, hidden, openPage(address, "/cards")) }
+                        ?: FeedMessage(
+                            context.getString(if (feed.cardsSent) R.string.money_no_cards else R.string.money_no_cards_view),
+                            null, refresh
+                        )
                 }
             }
         }
@@ -142,7 +153,7 @@ class MoneyWidget : GlanceAppWidget() {
             contentAlignment = Alignment.Center
         ) {
             FeedText(
-                LocalContext.current.getString(label), 13.sp,
+                LocalContext.current.getString(label), 12.sp,
                 if (selected) GlanceTheme.colors.onSecondaryContainer else GlanceTheme.colors.onSurfaceVariant,
                 medium = selected
             )
@@ -301,6 +312,123 @@ class MoneyWidget : GlanceAppWidget() {
                 }
             }
         }
+    }
+
+    @Composable
+    private fun Cards(cards: CardsFeed, hidden: Boolean, open: Action) {
+        val context = LocalContext.current
+        val colors = GlanceTheme.colors
+        val good = changeColor(1.0)
+        val weekDay = DateTimeFormatter.ofPattern("EEE, MMM d")
+        val today = LocalDate.now()
+        LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+            item {
+                Column(modifier = GlanceModifier.fillMaxWidth().clickable(open)) {
+                    FeedText(context.getString(R.string.money_cards_owed), 12.sp, colors.onSurfaceVariant)
+                    FeedText(MoneyFormat.amount(cards.owed, hidden), 28.sp, colors.onSurface, medium = true)
+                    val month = cards.month
+                    val lastMonth = cards.lastMonth
+                    if (month != null && !hidden) {
+                        FeedText(context.getString(R.string.money_cards_month, MoneyFormat.amount(month)), 13.sp, colors.onSurface)
+                        if (lastMonth != null) {
+                            FeedText(
+                                context.getString(R.string.money_cards_last_month, MoneyFormat.amount(lastMonth)),
+                                12.sp, colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (cards.pendingCount > 0) {
+                        FeedText(
+                            if (hidden) context.resources.getQuantityString(R.plurals.money_cards_pending_hidden, cards.pendingCount, cards.pendingCount)
+                            else context.resources.getQuantityString(
+                                R.plurals.money_cards_pending, cards.pendingCount, MoneyFormat.amount(cards.pending), cards.pendingCount
+                            ),
+                            12.sp, colors.onSurfaceVariant
+                        )
+                    }
+                    Spacer(GlanceModifier.height(4.dp))
+                }
+            }
+            if (cards.cards.isNotEmpty()) {
+                item { Heading(context.getString(R.string.money_cards)) }
+                items(cards.cards) { card -> CardRow(card, hidden, weekDay, today, open) }
+            }
+            item { Heading(context.getString(R.string.money_cards_recent)) }
+            if (cards.recent.isEmpty()) {
+                item {
+                    FeedText(
+                        context.getString(R.string.money_cards_nothing), 13.sp, colors.onSurfaceVariant,
+                        modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 4.dp)
+                    )
+                }
+            }
+            items(cards.recent) { charge -> ChargeRow(charge, hidden, weekDay, good, open) }
+            if (cards.more > 0) {
+                item {
+                    FeedText(
+                        context.getString(R.string.money_more, cards.more), 13.sp, colors.primary, medium = true,
+                        modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CardRow(card: CardFeed, hidden: Boolean, day: DateTimeFormatter, today: LocalDate, open: Action) {
+        val context = LocalContext.current
+        val colors = GlanceTheme.colors
+        val due = card.dueOn
+        val statement = card.statement
+        val month = card.month
+        val last4 = card.last4
+        val line = when {
+            due != null && statement != null && !hidden ->
+                context.getString(R.string.money_cards_due, MoneyFormat.amount(statement), day.format(due))
+            due != null -> context.getString(R.string.money_cards_due_hidden, day.format(due))
+            month != null && !hidden -> context.getString(R.string.money_cards_card_month, MoneyFormat.amount(month))
+            else -> null
+        }
+        FlowRow(
+            title = if (last4 != null && last4 != card.name) "${card.name} \u2022\u2022$last4" else card.name,
+            line = line,
+            // A statement whose day has passed is still unpaid in Money.
+            lineColor = if (due != null && due < today) colors.error else colors.onSurfaceVariant,
+            amount = card.balance?.let { MoneyFormat.amount(it, hidden) } ?: "",
+            amountColor = colors.onSurface,
+            under = card.pending.takeIf { it > 0 && !hidden }?.let { context.getString(R.string.money_cards_card_pending, MoneyFormat.amount(it)) },
+            underColor = colors.onSurfaceVariant,
+            open = open
+        )
+    }
+
+    @Composable
+    private fun ChargeRow(charge: ChargeFeed, hidden: Boolean, day: DateTimeFormatter, good: ColorProvider, open: Action) {
+        val context = LocalContext.current
+        val colors = GlanceTheme.colors
+        val on = day.format(charge.on)
+        val card = charge.card
+        val where = when {
+            card == null -> on
+            card.all { it.isDigit() } -> "$on, \u2022\u2022$card"
+            else -> "$on, $card"
+        }
+        val isCharge = charge.kind == ChargeKind.CHARGE
+        FlowRow(
+            title = charge.label,
+            line = if (charge.pending) context.getString(R.string.money_cards_pending_row, where) else where,
+            lineColor = colors.onSurfaceVariant,
+            // A charge is written as the amount itself; money coming back carries a plus.
+            amount = if (isCharge) MoneyFormat.amount(-charge.amount, hidden) else MoneyFormat.change(charge.amount, hidden),
+            amountColor = if (isCharge) colors.onSurface else good,
+            under = when (charge.kind) {
+                ChargeKind.PAYMENT -> context.getString(R.string.money_cards_payment)
+                ChargeKind.REFUND -> context.getString(R.string.money_cards_refund)
+                ChargeKind.CHARGE -> null
+            },
+            underColor = colors.onSurfaceVariant,
+            open = open
+        )
     }
 
     @Composable

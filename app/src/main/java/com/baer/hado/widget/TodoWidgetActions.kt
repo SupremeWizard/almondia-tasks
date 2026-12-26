@@ -22,6 +22,7 @@ import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class OpenSettingsAction : ActionCallback {
@@ -250,7 +251,14 @@ class RefreshAction : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters
     ) {
-        TodoWidgetWorker.enqueueOneTime(context)
+        val app = context.applicationContext
+        TodoWidget.startSpinner(app)
+        TodoWidgetWorker.enqueueOneTime(app)
+        FeedWidgets.scope.launch {
+            delay(RefreshSpinner.SHOWN_MS + 1_000)
+            // The read never came back (the system held the work, or it keeps retrying): put the button back.
+            TodoWidget.stopSpinner(app, onlyStale = true)
+        }
     }
 }
 

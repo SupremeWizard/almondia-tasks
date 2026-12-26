@@ -35,7 +35,10 @@ data class MoneyFeed(
     val worth: WorthFeed?,
     val portfolio: PortfolioFeed?,
     val home: HomeFeed? = null,
-    val homeSent: Boolean = false
+    val homeSent: Boolean = false,
+    val cards: CardsFeed? = null,
+    /** False for a Money version from before the Cards view. */
+    val cardsSent: Boolean = false
 )
 
 /** Amounts are in cents. */
@@ -100,6 +103,43 @@ data class HomeRow(
     val estimate: Boolean
 )
 
+/** Money's Cards page for a phone: what is owed on the credit cards, each card, and the latest charges. */
+data class CardsFeed(
+    val asOf: LocalDate?,
+    val owed: Long,
+    val pending: Long,
+    val pendingCount: Int,
+    /** Spent this month so far, and last month up to the same day. */
+    val month: Long?,
+    val lastMonth: Long?,
+    val cards: List<CardFeed>,
+    val recent: List<ChargeFeed>,
+    val more: Int
+)
+
+/** [last4] is never more than four digits; anything else in the feed is dropped. */
+data class CardFeed(
+    val name: String,
+    val last4: String?,
+    val balance: Long?,
+    val pending: Long,
+    val statement: Long?,
+    val dueOn: LocalDate?,
+    val month: Long?
+)
+
+/** [amount] is negative for a charge. [card] says which card: its last four digits, or its name. */
+data class ChargeFeed(
+    val on: LocalDate,
+    val label: String,
+    val amount: Long,
+    val kind: ChargeKind,
+    val pending: Boolean,
+    val card: String?
+)
+
+enum class ChargeKind { CHARGE, REFUND, PAYMENT }
+
 data class PositionFeed(val ticker: String?, val name: String, val value: Long, val dayPct: Double?)
 
 /** Net worth now against an earlier day. */
@@ -113,9 +153,12 @@ object FeedParser {
     const val MAX_POINTS = 120
     const val MAX_TRANSFERS = 5
     const val MAX_COMING = 25
+    const val MAX_CARDS = 12
+    const val MAX_CHARGES = 25
     private const val MAX_TEXT = 140
 
     private val ID = Regex("[0-9a-fA-F-]{1,64}")
+    private val LAST4 = Regex("[0-9]{1,4}")
 
     /** Null when [json] is not a People feed. */
     fun people(json: String): PeopleFeed? {
@@ -187,8 +230,51 @@ object FeedParser {
             )
         }
         val home = root["home"].obj()?.let { homePart(it) }
-        return if (worth == null && portfolio == null && home == null) null
-        else MoneyFeed(worth, portfolio, home, homeSent = root.has("home"))
+        val cards = root["cards"].obj()?.let { cardsPart(it) }
+        return if (worth == null && portfolio == null && home == null && cards == null) null
+        else MoneyFeed(worth, portfolio, home, homeSent = root.has("home"), cards = cards, cardsSent = root.has("cards"))
+    }
+
+    private fun cardsPart(c: JsonObject): CardsFeed? {
+        val recent = c.array("recent").orEmpty().mapNotNull { it.obj() }.mapNotNull { r ->
+            val amount = r.long("amount") ?: return@mapNotNull null
+            ChargeFeed(
+                on = r.day("on") ?: return@mapNotNull null,
+                label = r.text("label") ?: return@mapNotNull null,
+                amount = amount,
+                kind = when (r.text("kind")) {
+                    "payment" -> ChargeKind.PAYMENT
+                    "refund" -> ChargeKind.REFUND
+                    "charge" -> ChargeKind.CHARGE
+                    else -> if (amount < 0) ChargeKind.CHARGE else ChargeKind.REFUND
+                },
+                pending = r.flag("pending"),
+                // Which card: its last four digits, or its name.
+                card = r.text("card")?.takeIf { it.hasNoLongNumber() }
+            )
+        }
+        return CardsFeed(
+            asOf = c.day("asOf"),
+            owed = c.long("owed") ?: return null,
+            pending = c.long("pending") ?: 0,
+            pendingCount = (c.long("pendingCount") ?: 0).coerceIn(0, 999).toInt(),
+            month = c.long("month"),
+            lastMonth = c.long("lastMonth"),
+            cards = c.array("cards").orEmpty().mapNotNull { it.obj() }.mapNotNull { x ->
+                val last4 = x.text("last4")?.takeIf { LAST4.matches(it) }
+                CardFeed(
+                    name = x.text("name")?.takeIf { it.hasNoLongNumber() } ?: last4 ?: return@mapNotNull null,
+                    last4 = last4,
+                    balance = x.long("balance"),
+                    pending = x.long("pending") ?: 0,
+                    statement = x.long("statement"),
+                    dueOn = x.day("dueOn"),
+                    month = x.long("month")
+                )
+            }.take(MAX_CARDS),
+            recent = recent.take(MAX_CHARGES),
+            more = (c.long("more") ?: 0).coerceIn(0, 9999).toInt() + (recent.size - MAX_CHARGES).coerceAtLeast(0)
+        )
     }
 
     private fun homePart(h: JsonObject): HomeFeed? {
@@ -248,6 +334,9 @@ object FeedParser {
         val amount = worth.net - base.net
         return WorthChange(amount, if (base.net > 0) amount.toDouble() / base.net else null, base.on)
     }
+
+    /** A card's name may hold a few digits; a text with eight or more could be a card number and is not shown. */
+    private fun String.hasNoLongNumber(): Boolean = count { it.isDigit() } < 8
 
     private fun root(json: String): JsonObject? =
         runCatching { JsonParser.parseString(json) }.getOrNull().obj()?.takeIf { it.long("v") == 1L }

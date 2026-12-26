@@ -162,6 +162,73 @@ class FeedTest {
         assertEquals(99, home.attention)
     }
 
+    @Test
+    fun `cards view parses, a long number is never taken for a card`() {
+        val feed = FeedParser.money(
+            """{"v":1,"cards":{"asOf":"2026-12-25","owed":431800,"pending":31050,"pendingCount":4,"month":234000,"lastMonth":210500,
+              "cards":[{"name":"Travel","last4":"1234","balance":251800,"pending":21050,"statement":198000,"dueOn":"2027-01-03","month":140000},
+                       {"name":"Store","last4":"4111111111111111","balance":null},
+                       {"name":"4111 1111 1111 1111","last4":"9999"},
+                       {"name":"4111-1111-1111-1111"},
+                       {"last4":"12a4"}],
+              "recent":[{"on":"2026-12-25","label":"Bakery","amount":-1250,"kind":"charge","pending":true,"card":"1234"},
+                        {"on":"2026-12-24","label":"Card payment","amount":150000,"kind":"payment","card":"Travel"},
+                        {"on":"2026-12-24","label":"Returns","amount":4599,"kind":"refund","card":"4111111111111111"},
+                        {"on":"2026-12-23","label":"Odd kind out","amount":-5,"kind":"x"},
+                        {"on":"2026-12-23","label":"Odd kind in","amount":5},
+                        {"label":"No day","amount":-1},{"on":"2026-12-22","amount":-1},{"on":"2026-12-22","label":"No amount"}],
+              "more":31}}"""
+        )!!
+        assertTrue(feed.cardsSent)
+        val cards = feed.cards!!
+        assertEquals(LocalDate.parse("2026-12-25"), cards.asOf)
+        assertEquals(431800L, cards.owed)
+        assertEquals(31050L, cards.pending)
+        assertEquals(4, cards.pendingCount)
+        assertEquals(234000L, cards.month)
+        assertEquals(210500L, cards.lastMonth)
+        assertEquals(listOf("Travel", "Store", "9999"), cards.cards.map { it.name })
+        assertEquals(listOf("1234", null, "9999"), cards.cards.map { it.last4 })
+        assertEquals(LocalDate.parse("2027-01-03"), cards.cards.first().dueOn)
+        assertNull(cards.cards[1].balance)
+        assertEquals(listOf("Bakery", "Card payment", "Returns", "Odd kind out", "Odd kind in"), cards.recent.map { it.label })
+        assertEquals(
+            listOf(ChargeKind.CHARGE, ChargeKind.PAYMENT, ChargeKind.REFUND, ChargeKind.CHARGE, ChargeKind.REFUND),
+            cards.recent.map { it.kind }
+        )
+        assertEquals(listOf("1234", "Travel", null, null, null), cards.recent.map { it.card })
+        assertEquals(listOf(true, false, false, false, false), cards.recent.map { it.pending })
+        assertEquals(31, cards.more)
+        // Nothing the widget could show holds a run of digits that long.
+        val shown = cards.cards.flatMap { listOf(it.name, it.last4) } + cards.recent.map { it.card }
+        assertTrue(shown.filterNotNull().none { text -> text.count { it.isDigit() } >= 8 })
+    }
+
+    @Test
+    fun `cards is optional, and an older Money is told apart from no cards`() {
+        val old = FeedParser.money("""{"v":1,"worth":{"net":1}}""")!!
+        assertNull(old.cards)
+        assertFalse(old.cardsSent)
+        val none = FeedParser.money("""{"v":1,"worth":{"net":1},"cards":null}""")!!
+        assertNull(none.cards)
+        assertTrue(none.cardsSent)
+        assertNull(FeedParser.money("""{"v":1,"worth":{"net":1},"cards":{"cards":[]}}""")!!.cards)
+        assertEquals(0L, FeedParser.money("""{"v":1,"cards":{"owed":0}}""")!!.cards!!.owed)
+        // The other views are as before.
+        assertEquals(5L, FeedParser.money("""{"v":1,"home":{"checking":{"balance":5}},"cards":{"owed":7}}""")!!.home!!.balance)
+    }
+
+    @Test
+    fun `cards and charges past the limits are capped and counted`() {
+        val list = (1..30).joinToString(",") { """{"name":"C$it","balance":$it}""" }
+        val rows = (1..40).joinToString(",") { """{"on":"2026-12-01","label":"R$it","amount":-$it}""" }
+        val cards = FeedParser.money("""{"v":1,"cards":{"owed":1,"pendingCount":5000,"cards":[$list],"recent":[$rows],"more":3}}""")!!.cards!!
+        assertEquals(FeedParser.MAX_CARDS, cards.cards.size)
+        assertEquals(FeedParser.MAX_CHARGES, cards.recent.size)
+        assertEquals(18, cards.more)
+        assertEquals(999, cards.pendingCount)
+    }
+
     private fun worth(net: Long, vararg points: Pair<String, Long>) =
         WorthFeed(net, net, 0, points.map { WorthPoint(LocalDate.parse(it.first), it.second) }, emptyList())
 

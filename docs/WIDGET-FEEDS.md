@@ -98,3 +98,26 @@ The checking account as Money's Home page shows it: the balance, how far it hold
 - `attention`: how many things Money wants looked at. Only the number, the texts stay in Money.
 - Account names and the labels of payments are in this part, which the totals above don't have. No account numbers.
 - Taps open `/`.
+
+### Cards (optional, from app 1.6.2)
+
+The credit cards as Money's Cards page shows them: what is owed, this month's spending, each card, and the latest charges.
+
+```json
+"cards": {
+  "asOf": "2026-01-15",
+  "owed": 431800, "pending": 31050, "pendingCount": 4,
+  "month": 234000, "lastMonth": 210500,
+  "cards": [ { "name": "Travel Card", "last4": "1234", "balance": 251800, "pending": 21050, "statement": 198000, "dueOn": "2026-01-24", "month": 140000 } ],
+  "recent": [ { "on": "2026-01-15", "label": "Corner Bakery", "amount": -1250, "kind": "charge", "pending": true, "card": "1234" } ],
+  "more": 31
+}
+```
+
+- Leave `cards` out and the widget says that this Money has no Cards view yet; send `"cards": null` when there are no cards.
+- `owed` is needed. `owed`, `pending`, `month`, `lastMonth` and a card's `balance`, `pending`, `statement` and `month` are positive sums.
+- `month`: spent this month so far. `lastMonth`: spent last month up to the same day.
+- `cards`: up to 12. `last4` is at most four digits, or left out; the widget drops anything longer, and never shows a card name or a `card` text with eight or more digits in it.
+- `recent`: newest first, first 25 of the last 60 days; `amount` is negative for a charge; `kind` is `charge`, `refund` or `payment`; `card` is that card's last four digits, or its name. `more` is how many were left out.
+- Never full card numbers. No people, and not who spent what.
+- Taps open `/cards`.

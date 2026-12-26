@@ -5,6 +5,12 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.2-almond5.1] - 2026-12-25
+
+### Added
+- The refresh button of the ToDo, People and Money widgets turns into a spinning circle while the widget reads, and comes back when the read is over, also when it failed. A read the system never ran stops showing after 45 seconds
+- Money widget: a Cards view beside Home, Net worth and Portfolio, with what is owed on the credit cards, this month's spending against last month to the same day, each card's balance, statement and due day, and the latest charges. Until Money sends it, the tab says that Money has no Cards view yet. The feed's new part is described in docs/WIDGET-FEEDS.md
+
 ## [1.6.1-almond5.1] - 2026-12-24
 
 ### Added

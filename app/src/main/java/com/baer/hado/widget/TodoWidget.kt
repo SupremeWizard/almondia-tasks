@@ -444,7 +444,8 @@ class TodoWidget : GlanceAppWidget() {
                 if (micAction != null) {
                     HeaderIconButton(R.drawable.ic_widget_mic, R.string.cd_voice_input, micAction, buttonSize)
                 }
-                HeaderIconButton(R.drawable.ic_widget_refresh, R.string.cd_refresh, actionRunCallback<RefreshAction>(), buttonSize)
+                if (RefreshSpinner.isOn(currentState<Preferences>(), TodoWidgetKeys.REFRESHING_UNTIL_KEY)) RefreshSpinnerBox(buttonSize)
+                else HeaderIconButton(R.drawable.ic_widget_refresh, R.string.cd_refresh, actionRunCallback<RefreshAction>(), buttonSize)
                 Spacer(GlanceModifier.width(4.dp))
                 AddButton(addAction, buttonSize)
             }
@@ -1021,6 +1022,24 @@ class TodoWidget : GlanceAppWidget() {
             refreshScope.launch { refreshAllNow(appContext) }
         }
 
+        /** The refresh button was tapped: every ToDo widget shows the turning circle, since the read serves all. */
+        suspend fun startSpinner(context: Context) {
+            GlanceAppWidgetManager(context).getGlanceIds(TodoWidget::class.java).forEach { id ->
+                RefreshSpinner.start(context, id, TodoWidgetKeys.REFRESHING_UNTIL_KEY)
+                TodoWidget().publish(context, id)
+            }
+        }
+
+        /** Ends the turning circle on [ids], or on every ToDo widget, and redraws those that showed it. */
+        suspend fun stopSpinner(context: Context, ids: Collection<GlanceId>? = null, onlyStale: Boolean = false) {
+            (ids ?: GlanceAppWidgetManager(context).getGlanceIds(TodoWidget::class.java)).forEach { id ->
+                val set = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[TodoWidgetKeys.REFRESHING_UNTIL_KEY] != null
+                if (!set || (onlyStale && !RefreshSpinner.isStale(context, id, TodoWidgetKeys.REFRESHING_UNTIL_KEY))) return@forEach
+                RefreshSpinner.stop(context, id, TodoWidgetKeys.REFRESHING_UNTIL_KEY)
+                TodoWidget().publish(context, id)
+            }
+        }
+
         /** Suspending form of [refreshAll]. */
         suspend fun refreshAllNow(context: Context) {
             val manager = GlanceAppWidgetManager(context)
@@ -1101,6 +1120,8 @@ object TodoWidgetKeys {
     val SERVER_REMOVED_KEY = booleanPreferencesKey("widget_server_removed")
     /** Bumped by TodoWidget.refreshAll so a running session recomposes (theme changes live outside the state). */
     val RENDER_STAMP_KEY = longPreferencesKey("widget_render_stamp")
+    /** Set by the refresh button, see [RefreshSpinner]. */
+    val REFRESHING_UNTIL_KEY = longPreferencesKey("widget_refreshing_until")
     /** Item limit left behind by an update that came out too large (see TodoWidget.publish); absent normally. */
     val ROW_LIMIT_KEY = intPreferencesKey("widget_row_limit")
 }
