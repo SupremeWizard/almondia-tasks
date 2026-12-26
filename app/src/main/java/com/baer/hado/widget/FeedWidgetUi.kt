@@ -57,6 +57,7 @@ import androidx.glance.unit.ColorProvider
 import com.baer.hado.R
 import com.baer.hado.data.local.AppPreferencesManager
 import com.baer.hado.data.local.ThemeMode
+import com.baer.hado.feed.FeedAddress
 import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedStatus
 import com.baer.hado.feed.FeedStore
@@ -249,7 +250,7 @@ internal fun FeedProblem(kind: FeedKind, status: FeedStatus, appName: String) {
 
 /** Opens a page of the web app. [address] is the saved https address; [path] is fixed or a checked id. */
 internal fun openPage(address: String, path: String): Action = actionStartActivity(
-    Intent(Intent.ACTION_VIEW, Uri.parse(address.trimEnd('/') + path)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    Intent(Intent.ACTION_VIEW, Uri.parse(FeedAddress.page(address, path))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 )
 
 /** The day of the last good read. */

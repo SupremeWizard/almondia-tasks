@@ -3,6 +3,12 @@ package com.baer.hado.feed
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object FeedAddress {
+    /** Money opens its form for a new check on this page, also after a sign-in. */
+    const val ADD_CHECK = "/?check=new"
+
+    /** A page of the web app at the saved [address]. [path] is fixed or a checked id, never text from a feed. */
+    fun page(address: String, path: String): String = address.trimEnd('/') + path
+
     /** "money.example.com/" as "https://money.example.com"; null when it is not an https address. */
     fun normalize(input: String): String? {
         val text = input.trim()

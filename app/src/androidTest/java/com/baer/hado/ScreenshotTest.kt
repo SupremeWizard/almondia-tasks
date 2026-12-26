@@ -108,7 +108,7 @@ class ScreenshotTest {
             return
         }
         safely("r01_release_build") {
-            val pack = shell("dumpsys package $RELEASE_ID")
+            val pack = shell("dumpsys package $RELEASE_ID", log = false)
             val version = Regex("versionName=(\\S+)").find(pack)?.groupValues?.get(1)
             // Obtainium compares the release tag with this; it can only do that for a plain x.y.z.
             Log.i(TAG, "release build version: $version " + if (version != null && Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(version)) "PASS" else "FAIL")
@@ -687,12 +687,12 @@ class ScreenshotTest {
     /** Checks written and not cashed, as Money 0.40.0 sends them, and the way to add one. */
     @Test
     fun t96_checksLight() = feedShot("96_checks_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME,
-        expect = listOf("Checks", "3 checks not cashed, $1,875", "Check 1042 to Sample Plumber", "Expected to clear", "$425", "Check to Sample School", "not cashed yet", "$1,200"),
+        expect = listOf("Checks", "3 checks not cashed, $1,875", "Check 1042 to Sample Plumber", "Expected to clear", "$425", "Check to Sample School", "not cashed yet", "$1,200", "+ Add a check"),
         reject = listOf("Dana"))
 
     @Test
     fun t97_checksDarkHidden() = feedShot("97_checks_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME, hide = true,
-        expect = listOf("3 checks not cashed", "Check 1042 to Sample Plumber", com.baer.hado.feed.MoneyFormat.HIDDEN), reject = listOf("$1,875", "$425", "$1,200"))
+        expect = listOf("3 checks not cashed", "Check 1042 to Sample Plumber", com.baer.hado.feed.MoneyFormat.HIDDEN, "+ Add a check"), reject = listOf("$1,875", "$425", "$1,200"))
 
     /** No check is out: only the heading and the way to add one. A Money from before checks shows neither. */
     @Test
@@ -700,23 +700,20 @@ class ScreenshotTest {
         feedShot("98_checks_none", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "none"), view = MoneyView.HOME,
             expect = listOf("Checks", "+ Add a check", "Coming up"), reject = listOf("not cashed"),
             afterCapture = { widgetView ->
-                // The tap must ask for Money's form for a new check. The start is caught here, so no browser opens.
-                var asked: String? = null
-                val monitor = object : android.app.Instrumentation.ActivityMonitor() {
-                    override fun onStartActivity(intent: Intent): android.app.Instrumentation.ActivityResult? {
-                        if (intent.action != Intent.ACTION_VIEW) return null
-                        asked = intent.dataString
-                        return android.app.Instrumentation.ActivityResult(0, null)
+                // The tap hands Money's address to the browser. Which page it asks for is checked in FeedTest;
+                // the system only tells the site here.
+                val before = shell("dumpsys activity activities", log = false).contains("dat=https://money.example.com")
+                tapText(widgetView, "+ Add a check")
+                var opened = false
+                repeat(20) {
+                    if (!opened) {
+                        Thread.sleep(500)
+                        opened = shell("dumpsys activity activities", log = false).contains("dat=https://money.example.com")
                     }
                 }
-                instrumentation.addMonitor(monitor)
-                try {
-                    tapText(widgetView, "+ Add a check")
-                    repeat(20) { if (asked == null) Thread.sleep(500) }
-                } finally {
-                    instrumentation.removeMonitor(monitor)
-                }
-                Log.i(TAG, "feed tap add check: asked=$asked " + if (asked == "https://money.example.com/?check=new") "PASS" else "FAIL")
+                Log.i(TAG, "feed tap add check: before=$before opened=$opened " + if (!before && opened) "PASS" else "FAIL")
+                device.pressBack()
+                device.pressHome()
             })
         feedShot("99_checks_older_money", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME,
             expect = listOf("Coming up"), reject = listOf("Add a check", "Checks"))
@@ -1551,11 +1548,11 @@ class ScreenshotTest {
     }
 
     /** Runs a shell command as the shell user and returns its output. */
-    private fun shell(command: String): String {
+    private fun shell(command: String, log: Boolean = true): String {
         val pfd: ParcelFileDescriptor = instrumentation.uiAutomation.executeShellCommand(command)
         return ParcelFileDescriptor.AutoCloseInputStream(pfd).use { stream ->
             stream.bufferedReader().readText()
-        }.also { if (it.isNotBlank()) Log.i(TAG, "$command -> ${it.trim()}") }
+        }.also { if (log && it.isNotBlank()) Log.i(TAG, "$command -> ${it.trim()}") }
     }
 
     private fun safely(name: String, block: () -> Unit) {

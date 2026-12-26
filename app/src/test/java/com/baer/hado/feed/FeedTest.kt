@@ -155,6 +155,13 @@ class FeedTest {
     }
 
     @Test
+    fun `the add check button opens Money's form for a new check`() {
+        assertEquals("https://money.example.com/?check=new", FeedAddress.page("https://money.example.com", FeedAddress.ADD_CHECK))
+        assertEquals("https://money.example.com:8443/?check=new", FeedAddress.page("https://money.example.com:8443/", FeedAddress.ADD_CHECK))
+        assertEquals("https://money.example.com/cards", FeedAddress.page("https://money.example.com/", "/cards"))
+    }
+
+    @Test
     fun `checks are optional, capped, and counted even without totals`() {
         // A Money from before checks sends no "checks" at all.
         assertNull(FeedParser.money("""{"v":1,"home":{"checking":{"balance":1}}}""")!!.home!!.checks)

@@ -50,6 +50,7 @@ import com.baer.hado.feed.CardsFeed
 import com.baer.hado.feed.ChargeFeed
 import com.baer.hado.feed.ChargeKind
 import com.baer.hado.feed.CheckFeed
+import com.baer.hado.feed.FeedAddress
 import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedParser
 import com.baer.hado.feed.FeedStore
@@ -122,7 +123,7 @@ class MoneyWidget : GlanceAppWidget() {
                 val dayLabel = if (day == null || day == LocalDate.now()) context.getString(R.string.money_today)
                 else context.getString(R.string.money_on_day, DateTimeFormatter.ofPattern("MMM d").format(day))
                 when (view) {
-                    MoneyView.HOME -> feed.home?.let { Home(it, hidden, openPage(address, "/"), openPage(address, ADD_CHECK_PATH)) }
+                    MoneyView.HOME -> feed.home?.let { Home(it, hidden, openPage(address, "/"), openPage(address, FeedAddress.ADD_CHECK)) }
                         ?: FeedMessage(
                             context.getString(if (feed.homeSent) R.string.money_no_checking else R.string.money_no_home),
                             null, refresh
@@ -298,7 +299,17 @@ class MoneyWidget : GlanceAppWidget() {
             if (checks != null) {
                 item {
                     Column(modifier = GlanceModifier.fillMaxWidth().clickable(open)) {
-                        Heading(context.getString(R.string.money_checks))
+                        // The way to add one sits beside the heading, so it is in reach however many checks are out.
+                        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            FeedText(
+                                context.getString(R.string.money_checks), 12.sp, colors.primary, medium = true,
+                                modifier = GlanceModifier.defaultWeight().padding(top = 8.dp, bottom = 2.dp)
+                            )
+                            FeedText(
+                                context.getString(R.string.money_check_add), 13.sp, colors.primary, medium = true,
+                                modifier = GlanceModifier.clickable(addCheck).padding(start = 12.dp, top = 8.dp, bottom = 4.dp)
+                            )
+                        }
                         if (checks.count > 0) {
                             FeedText(
                                 if (hidden) context.resources.getQuantityString(R.plurals.money_checks_out_hidden, checks.count, checks.count)
@@ -318,12 +329,6 @@ class MoneyWidget : GlanceAppWidget() {
                             modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 6.dp)
                         )
                     }
-                }
-                item {
-                    FeedText(
-                        context.getString(R.string.money_check_add), 13.sp, colors.primary, medium = true,
-                        modifier = GlanceModifier.fillMaxWidth().clickable(addCheck).padding(vertical = 6.dp)
-                    )
                 }
             }
             item { Heading(context.getString(R.string.money_home_coming)) }
@@ -671,8 +676,6 @@ class MoneyWidget : GlanceAppWidget() {
         // Small on purpose: the picture travels inside the widget update (see RowBudget).
         const val SPARK_W = 480
         const val SPARK_H = 96
-        // Money opens its "Add a check" form on this address, also after a sign-in.
-        const val ADD_CHECK_PATH = "/?check=new"
     }
 }
 
