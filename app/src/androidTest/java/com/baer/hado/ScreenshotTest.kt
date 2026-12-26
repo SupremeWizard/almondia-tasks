@@ -547,6 +547,18 @@ class ScreenshotTest {
         }
     )
 
+    /** How the turning circle sits in the header, light and dark. */
+    @Test
+    fun t92_spinnerLook() {
+        feedShot("92_money_turning_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME, turning = true,
+            afterCapture = { v -> Log.i(TAG, "refresh spinner look light: " + if (onWidget(v, "ProgressBar")) "PASS" else "FAIL") })
+        feedShot("93_people_turning_dark", ThemeMode.DARK, FeedKind.PEOPLE, samplePeople(5), turning = true,
+            afterCapture = { v -> Log.i(TAG, "refresh spinner look dark: " + if (onWidget(v, "ProgressBar")) "PASS" else "FAIL") })
+        // And it is gone on the next plain draw.
+        feedShot("94_money_not_turning", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.HOME,
+            afterCapture = { v -> Log.i(TAG, "refresh spinner look none: " + if (!onWidget(v, "ProgressBar")) "PASS" else "FAIL") })
+    }
+
     @Test
     fun t90_todoRefreshSpinner() = widgetShot(
         "90_widget_before_refresh", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA,
@@ -645,7 +657,7 @@ class ScreenshotTest {
     private fun feedShot(
         name: String, mode: ThemeMode, kind: FeedKind, json: String?, status: FeedStatus = FeedStatus.OK,
         view: MoneyView? = null, hide: Boolean = false, expect: List<String> = emptyList(), reject: List<String> = emptyList(),
-        afterCapture: ((android.view.View) -> Unit)? = null
+        turning: Boolean = false, afterCapture: ((android.view.View) -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val store = FeedStore(context)
@@ -667,6 +679,9 @@ class ScreenshotTest {
             if (view != null) updateAppWidgetState(context, glanceId) { it[FeedWidgetKeys.MONEY_VIEW_KEY] = view.name }
             // No view asked for: as on a widget whose tabs were never tapped.
             else if (kind == FeedKind.MONEY) updateAppWidgetState(context, glanceId) { it.remove(FeedWidgetKeys.MONEY_VIEW_KEY) }
+            // As right after a tap on refresh, without a read: the circle stays for the picture.
+            if (turning) com.baer.hado.widget.RefreshSpinner.start(context, glanceId, FeedWidgetKeys.REFRESHING_UNTIL_KEY)
+            else updateAppWidgetState(context, glanceId) { it.remove(FeedWidgetKeys.REFRESHING_UNTIL_KEY) }
             publishFeedWidget(if (kind == FeedKind.PEOPLE) PeopleWidget() else MoneyWidget(), context, glanceId)
         }
         Thread.sleep(2000)
