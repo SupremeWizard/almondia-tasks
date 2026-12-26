@@ -92,6 +92,159 @@ class ScreenshotTest {
         }
     }
 
+    // --- The release build ---
+
+    /**
+     * The release build (shrunk and optimized, as it is published) from the outside: installed next to this debug
+     * build, connected through its own settings screen to a made-up feed served here over https, and its widgets
+     * drawn in a widget host. Runs only in the "Release build widgets" CI job, which passes the server's key and
+     * puts its made-up certificate authority on the emulator. Logged as "release build ...".
+     */
+    @Test
+    fun r01_releaseBuildWidgets() {
+        val key = InstrumentationRegistry.getArguments().getString("serverKey")
+        if (key == null) {
+            Log.i(TAG, "release build: skipped, this run has no test server key")
+            return
+        }
+        safely("r01_release_build") {
+            val pack = shell("dumpsys package $RELEASE_ID")
+            val version = Regex("versionName=(\\S+)").find(pack)?.groupValues?.get(1)
+            // Obtainium compares the release tag with this; it can only do that for a plain x.y.z.
+            Log.i(TAG, "release build version: $version " + if (version != null && Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(version)) "PASS" else "FAIL")
+            Log.i(TAG, "release build is not debuggable: " + if (pack.contains("versionName=") && !Regex("flags=\\[[^\\]]*DEBUGGABLE").containsMatchIn(pack)) "PASS" else "FAIL")
+            val server = FeedServer(
+                android.util.Base64.decode(key, android.util.Base64.DEFAULT),
+                mapOf(MONEY_PORT to sampleMoney(12, checks = "some"), PEOPLE_PORT to samplePeople(5))
+            )
+            try {
+                connectRelease(FeedKind.MONEY, MONEY_PORT)
+                connectRelease(FeedKind.PEOPLE, PEOPLE_PORT)
+                releaseWidget("r10_release_money_home", "MoneyWidgetReceiver",
+                    listOf("Sample Checking", "$8,412", "Covered for the next 45 days", "Checks", "3 checks not cashed, $1,875", "Check 1042 to Sample Plumber")) { view ->
+                    val tabs = listOf("Cards" to "Owed on cards", "Net worth" to "Assets", "Portfolio" to "total gain", "Home" to "Sample Checking")
+                    tabs.forEachIndexed { i, (tab, sign) ->
+                        tapText(view, tab)
+                        val switched = waitForText(view, sign)
+                        Log.i(TAG, "release build tab $tab: " + if (switched) "PASS" else "FAIL")
+                        capture("r1${i + 1}_release_money_" + tab.lowercase().replace(' ', '_'))
+                    }
+                }
+                releaseWidget("r20_release_people", "PeopleWidgetReceiver", listOf("Dana Levin", "The book from October", "Updated")) { }
+                Log.i(TAG, "release build feed reads: money=${server.served(MONEY_PORT)} people=${server.served(PEOPLE_PORT)} refused=${server.refused} " +
+                    if (server.served(MONEY_PORT) > 0 && server.served(PEOPLE_PORT) > 0) "PASS" else "FAIL")
+            } finally {
+                server.close()
+                shell("am force-stop $RELEASE_ID")
+            }
+        }
+    }
+
+    /** Types the test server's address and token into the release build's own settings screen. */
+    private fun connectRelease(kind: FeedKind, port: Int) {
+        shell("am start -W -n $RELEASE_ID/com.baer.hado.widget.FeedSettingsActivity --es feed_kind ${kind.name}")
+        val field = By.pkg(RELEASE_ID).clazz("android.widget.EditText")
+        device.wait(Until.hasObject(field), 20_000)
+        device.findObjects(field)[0].text = "https://127.0.0.1:$port"
+        device.waitForIdle(2000)
+        device.findObjects(field)[1].text = SERVER_TOKEN
+        device.waitForIdle(2000)
+        device.findObject(By.pkg(RELEASE_ID).text("Save and check")).click()
+        val connected = device.wait(Until.hasObject(By.pkg(RELEASE_ID).text("Connected")), 30_000) == true
+        Thread.sleep(1000)
+        capture("r0${port % 10}_release_${kind.host}_settings")
+        Log.i(TAG, "release build connect ${kind.host}: " + if (connected) "PASS" else "FAIL")
+        device.pressHome()
+    }
+
+    /** One of the release build's widgets in this build's widget host. */
+    private fun releaseWidget(name: String, receiver: String, expect: List<String>, afterCapture: (android.view.View) -> Unit) {
+        val appWidgetId = bindProvider(ComponentName(RELEASE_ID, "com.baer.hado.widget.$receiver"))
+        val density = context.resources.displayMetrics.density
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        withActivity(intent) { activity ->
+            settle()
+            var hosted: android.view.View? = null
+            instrumentation.runOnMainSync {
+                val container = FrameLayout(activity).apply {
+                    setBackgroundColor(Color.rgb(0x5B, 0x6B, 0x7A))
+                    isClickable = true
+                }
+                val manager = AppWidgetManager.getInstance(context)
+                val widgetView = widgetHost!!.createView(activity, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
+                container.addView(
+                    widgetView,
+                    FrameLayout.LayoutParams((WIDGET_WIDTH_DP * density).toInt(), (WIDGET_HEIGHT_DP * density).toInt(), Gravity.CENTER)
+                )
+                hosted = widgetView
+                activity.addContentView(
+                    container, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+            }
+            // The release build draws it in its own process, after reading the feed.
+            repeat(40) { if (!onWidget(hosted!!, expect.first())) Thread.sleep(500) }
+            settle()
+            capture(name)
+            val missing = expect.filterNot { onWidget(hosted!!, it) }
+            var tree = ""
+            instrumentation.runOnMainSync { tree = dumpTree(hosted!!, 0) }
+            val failed = tree.contains("can't show", ignoreCase = true)
+            if (missing.isNotEmpty()) Log.i(TAG, "release build tree $name:\n" + tree.take(3000))
+            Log.i(TAG, "release build widget $name: missing=$missing errorView=$failed " + if (missing.isEmpty() && !failed) "PASS" else "FAIL")
+            afterCapture(hosted!!)
+        }
+    }
+
+    /** A feed over https on this device, one port per app. Answers GET /api/widget for the test token only. */
+    private class FeedServer(key: ByteArray, bodies: Map<Int, String>) : AutoCloseable {
+        private val sockets = mutableListOf<java.net.ServerSocket>()
+        private val counts = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+        @Volatile var refused = 0
+
+        init {
+            val pass = SERVER_KEY_PASS.toCharArray()
+            val keys = java.security.KeyStore.getInstance("PKCS12").apply { load(java.io.ByteArrayInputStream(key), pass) }
+            val managers = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, pass) }
+            val tls = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) }
+            bodies.forEach { (port, body) ->
+                val socket = tls.serverSocketFactory.createServerSocket(port, 16, java.net.InetAddress.getByName("127.0.0.1"))
+                sockets += socket
+                Thread {
+                    while (!socket.isClosed) {
+                        try {
+                            socket.accept().use { answer(it, port, body) }
+                        } catch (e: Exception) {
+                            if (!socket.isClosed) Log.i(TAG, "release build server on $port: $e")
+                        }
+                    }
+                }.apply { isDaemon = true }.start()
+            }
+        }
+
+        fun served(port: Int): Int = counts[port] ?: 0
+
+        private fun answer(client: java.net.Socket, port: Int, body: String) {
+            client.soTimeout = 10_000
+            val reader = client.getInputStream().bufferedReader()
+            val request = reader.readLine() ?: return
+            var token: String? = null
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isEmpty()) break
+                if (line.startsWith("authorization:", ignoreCase = true)) token = line.substringAfter(':').trim()
+            }
+            val good = request.startsWith("GET /api/widget ") && token == "Bearer $SERVER_TOKEN"
+            if (good) counts[port] = (counts[port] ?: 0) + 1 else refused++
+            val bytes = (if (good) body else "{}").toByteArray()
+            val head = "HTTP/1.1 " + (if (good) "200 OK" else "401 Unauthorized") +
+                "\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+            client.getOutputStream().apply { write(head.toByteArray()); write(bytes); flush() }
+        }
+
+        override fun close() = sockets.forEach { runCatching { it.close() } }
+    }
+
     // --- Home and settings ---
 
     @Test
@@ -917,11 +1070,13 @@ class ScreenshotTest {
         )
     }
 
-    private fun bindProvider(receiver: Class<*>): Int {
+    private fun bindProvider(receiver: Class<*>): Int = bindProvider(ComponentName(context, receiver))
+
+    private fun bindProvider(provider: ComponentName): Int {
+        val receiver = provider.className
         val host = widgetHost ?: AppWidgetHost(context, HOST_ID).also { widgetHost = it }
         instrumentation.runOnMainSync { host.startListening() }
         val id = host.allocateAppWidgetId()
-        val provider = ComponentName(context, receiver)
         val manager = AppWidgetManager.getInstance(context)
         var bound = manager.bindAppWidgetIdIfAllowed(id, provider, widgetOptions())
         if (!bound) {
@@ -1415,6 +1570,12 @@ class ScreenshotTest {
         private const val PUBLIC_DIR = "/sdcard/Download/almond5-shots"
         private const val HOST_ID = 0xA5A5
         private const val FAKE_WIDGET_ID = 424242
+        private const val RELEASE_ID = "com.almond5.tasks"
+        private const val MONEY_PORT = 8443
+        private const val PEOPLE_PORT = 8444
+        // Made up for the run; the key they go with is made by the CI job and lives for that job only.
+        private const val SERVER_TOKEN = "ci-test-token"
+        private const val SERVER_KEY_PASS = "ci-only"
         private const val WIDGET_WIDTH_DP = 360
         private const val WIDGET_HEIGHT_DP = 480
         private const val HOME_LIST = "Home"

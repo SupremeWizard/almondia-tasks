@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug build only: the "Release build widgets" check hosts the release build's widgets from here. -->
+    <queries>
+        <package android:name="com.almond5.tasks" />
+    </queries>
+
+</manifest>

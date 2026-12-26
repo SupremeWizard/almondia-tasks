@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Installs the release build next to the debug build, lets the emulator trust this run's test certificate
+# authority, and runs the one ScreenshotTest method that draws the release build's widgets from a made-up feed.
+# Fails when a "release build" check fails or did not run.
+set -x
+RELEASE_ID=com.almond5.tasks
+HOST_ID=com.almond5.tasks.debug
+OUT=shots-release
+mkdir -p "$OUT"
+
+adb root
+sleep 3
+adb wait-for-device
+CA=$(ls ca/*.0 | head -1)
+adb shell 'rm -rf /data/local/tmp/cacerts && mkdir -p /data/local/tmp/cacerts && cp /system/etc/security/cacerts/* /data/local/tmp/cacerts/'
+adb push "$CA" /data/local/tmp/cacerts/
+adb shell 'mount -t tmpfs tmpfs /system/etc/security/cacerts && cp /data/local/tmp/cacerts/* /system/etc/security/cacerts/ && chown root:root /system/etc/security/cacerts/* && chmod 644 /system/etc/security/cacerts/* && chcon u:object_r:system_file:s0 /system/etc/security/cacerts/*'
+adb shell "ls /system/etc/security/cacerts | wc -l; ls -l /system/etc/security/cacerts/$(basename "$CA")"
+
+adb shell svc power stayon true || true
+adb shell input keyevent KEYCODE_WAKEUP || true
+adb shell wm dismiss-keyguard || true
+adb shell settings put system screen_off_timeout 1800000 || true
+
+adb install -r release-ci.apk
+adb install -r -g "$(ls app/build/outputs/apk/debug/*.apk | head -1)"
+adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)"
+adb shell appwidget grantbind --package "$HOST_ID" --user 0 || true
+adb shell rm -rf /sdcard/Download/almond5-shots || true
+adb logcat -c || true
+
+timeout 900 adb shell am instrument -w -r \
+  -e class 'com.baer.hado.ScreenshotTest#r01_releaseBuildWidgets' \
+  -e serverKey "$(base64 -w 0 ca/leaf.p12)" \
+  "$HOST_ID.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/instrumentation.txt"
+
+adb pull /sdcard/Download/almond5-shots/. "$OUT/" || true
+adb logcat -d > "$OUT/logcat.txt" || true
+adb logcat -d -b crash > "$OUT/crash.txt" || true
+set +x
+echo "===== release build checks ====="
+grep -E "A5Shots *: release build" "$OUT/logcat.txt" || echo "no release build lines"
+echo "===== errors ====="
+for f in "$OUT"/*.error.txt; do [ -f "$f" ] && { echo "--- $f"; head -60 "$f"; }; done
+grep -E "AndroidRuntime|FATAL EXCEPTION|Error in Glance App Widget|CertPathValidatorException|SSLHandshakeException" "$OUT/logcat.txt" | head -40
+echo "===== crash buffer ====="
+head -60 "$OUT/crash.txt"
+for f in "$OUT"/*.png; do
+  [ -f "$f" ] || continue
+  echo "@@@BEGIN $(basename "$f")"
+  base64 -w 0 "$f"; echo
+  echo "@@@END $(basename "$f")"
+done
+PASSED=$(grep -cE "A5Shots *: release build .* PASS$" "$OUT/logcat.txt")
+FAILED=$(grep -cE "A5Shots *: release build .* FAIL$" "$OUT/logcat.txt")
+echo "release build checks: $PASSED passed, $FAILED failed"
+# 2 on the package, 2 connects, 2 widgets, 4 tabs, 1 on the reads.
+[ "$FAILED" -eq 0 ] && [ "$PASSED" -ge 11 ]
