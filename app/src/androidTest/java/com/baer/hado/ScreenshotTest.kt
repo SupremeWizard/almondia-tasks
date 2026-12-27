@@ -38,6 +38,10 @@ import com.baer.hado.data.model.TodoItemStatus
 import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedStatus
 import com.baer.hado.feed.FeedStore
+import com.baer.hado.feed.FeedTextSize
+import com.baer.hado.feed.MoneyLook
+import com.baer.hado.feed.MoneyPart
+import com.baer.hado.feed.PeopleLook
 import com.baer.hado.ui.MainActivity
 import com.baer.hado.ui.settings.SettingsNav
 import com.baer.hado.ui.settings.SettingsPageId
@@ -781,7 +785,34 @@ class ScreenshotTest {
             settle()
             capture("38_money_settings_look")
             settingsCheck("Money's settings open on Connection and have a Look page", first && onScreen("Hide amounts") && offScreen("Save and check"))
+            tapOnScreen("Large")
+            Thread.sleep(600)
+            settingsCheck("Money's text size is saved", FeedStore(context).moneyLook.textSize == FeedTextSize.LARGE)
+
+            tapOnScreen("Views")
+            settle()
+            val views = onScreen("Tabs on the widget") && onScreen("First tab") && onScreen("Net worth")
+            repeat(3) {
+                look(By.desc("Move Cards up"), 4000)?.click()
+                device.waitForIdle(1500)
+                Thread.sleep(700)
+            }
+            capture("38_money_settings_views")
+            settingsCheck(
+                "Money's Views page reorders the tabs",
+                views && FeedStore(context).moneyLook.fullOrder.first() == MoneyPart.CARDS
+            )
+
+            // The chip named Home, not the tab of that name in the list below it.
+            tapOnScreen("Home")
+            settle()
+            val home = onScreen("Sections on Home") && onScreen("Coming up") && onScreen("Check buttons")
+            tapOnScreen("Checks")
+            Thread.sleep(600)
+            capture("38_money_settings_home")
+            settingsCheck("Money's Home page switches a section off", home && !FeedStore(context).moneyLook.checks)
         }
+        FeedStore(context).moneyLook = MoneyLook()
         // The way a search result opens it: on the page, with the setting marked.
         val marked = FeedSettingsActivity
             .intent(context, FeedKind.MONEY, SettingsPageId.MONEY_LOOK, com.baer.hado.R.string.money_hide_amounts)
@@ -791,12 +822,22 @@ class ScreenshotTest {
             capture("38_money_settings_marked")
             settingsCheck("a search result opens Money's page with the setting", onScreen("Hide amounts") && offScreen("Save and check"))
         }
-        // People has one page, so no chips.
         FeedStore(context).save(FeedKind.PEOPLE, "https://people.example.com", "test")
         withActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)) {
             settle()
-            settingsCheck("People's settings have one page and no chips", onScreen("Save and check") && onScreen("People widget") && offScreen("Look"))
+            val first = onScreen("Save and check") && onScreen("People widget")
+            tapOnScreen("Content")
+            settle()
+            val content = onScreen("Lines on each person") && onScreen("People shown") && offScreen("Save and check")
+            tapOnScreen("What to know")
+            Thread.sleep(600)
+            capture("38_people_settings_content")
+            settingsCheck("People's Content page switches a kind of line off", first && content && !FeedStore(context).peopleLook.know)
+            tapOnScreen("Look")
+            settle()
+            settingsCheck("People's Look page", onScreen("Font Size") && onScreen("Background Opacity"))
         }
+        FeedStore(context).peopleLook = PeopleLook()
     }
 
     @Test
@@ -984,6 +1025,36 @@ class ScreenshotTest {
             expect = listOf("Home", "Cards", "Sample Checking"), reject = listOf("Net worth", "Portfolio", "total gain", "No portfolio"))
     }
 
+    /** The person's own choices for the Money widget: the tabs, their order, what Home holds, and the look. */
+    @Test
+    fun t9e_moneyOwnChoices() {
+        val tabs = MoneyLook(
+            order = listOf(MoneyPart.CARDS, MoneyPart.HOME, MoneyPart.WORTH, MoneyPart.PORTFOLIO),
+            off = setOf(MoneyPart.PORTFOLIO), textSize = FeedTextSize.LARGE, background = 0.5f
+        )
+        // Cards was put first, so a widget nobody tapped opens on it; Portfolio is switched off.
+        feedShot("9e_money_own_tabs", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = null, moneyLook = tabs,
+            expect = listOf("Cards", "Home", "Net worth", "Owed on cards"), reject = listOf("Portfolio", "Sample Checking"))
+        // A tab switched off does not come back through an old tap on it.
+        feedShot("9f_money_own_tabs_old_tap", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.PORTFOLIO, moneyLook = tabs,
+            expect = listOf("Owed on cards"), reject = listOf("Portfolio", "total gain"))
+        // Home without the checks section and the check buttons, small text.
+        feedShot("9g_money_own_home", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME,
+            moneyLook = MoneyLook(checks = false, checkButtons = false, textSize = FeedTextSize.SMALL),
+            expect = listOf("Sample Checking", "Coming up"), reject = listOf("Add a check", "Check photo", "1042 to Sample Plumber"))
+        // The first tab chosen in the settings, on a widget nobody tapped.
+        feedShot("9h_money_first_tab", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = null,
+            moneyLook = MoneyLook(first = MoneyPart.PORTFOLIO),
+            expect = listOf("Home", "Net worth", "Portfolio", "Cards", "total gain"), reject = listOf("Sample Checking"))
+    }
+
+    /** The person's own choices for the People widget: which lines, how many people, and the look. */
+    @Test
+    fun t9i_peopleOwnChoices() = feedShot("9i_people_own_choices", ThemeMode.LIGHT, FeedKind.PEOPLE, samplePeople(5),
+        peopleLook = PeopleLook(know = false, owe = false, maxPeople = 2, textSize = FeedTextSize.LARGE, background = 0.6f),
+        expect = listOf("Dana Levin", "How the move to the new place went", "Sam Ortiz", "3 more people in People"),
+        reject = listOf("Starts a new role on Monday", "The book from October", "Priya Raman"))
+
     @Test
     fun t84_cardsLight() = feedShot("84_cards_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12), view = MoneyView.CARDS,
         expect = listOf("Owed on cards", "$4,318", "$2,340 spent this month", "$2,105 by this day last month", "$311 pending in 4 charges", "Next due", "Sample Travel \u2022\u20221234", "Sample Store"))
@@ -1124,10 +1195,15 @@ class ScreenshotTest {
     private fun feedShot(
         name: String, mode: ThemeMode, kind: FeedKind, json: String?, status: FeedStatus = FeedStatus.OK,
         view: MoneyView? = null, hide: Boolean = false, expect: List<String> = emptyList(), reject: List<String> = emptyList(),
-        turning: Boolean = false, widthDp: Int = WIDGET_WIDTH_DP, afterCapture: ((android.view.View) -> Unit)? = null
+        turning: Boolean = false, widthDp: Int = WIDGET_WIDTH_DP,
+        peopleLook: PeopleLook = PeopleLook(), moneyLook: MoneyLook = MoneyLook(),
+        afterCapture: ((android.view.View) -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val store = FeedStore(context)
+        // Every picture says how the widget is set, so one test's choices never reach the next.
+        store.peopleLook = peopleLook
+        store.moneyLook = moneyLook
         store.disconnect(kind)
         if (status != FeedStatus.NOT_SET_UP) store.save(kind, "https://${kind.host}.example.com", "test")
         if (json != null) store.saveAnswer(kind, json)

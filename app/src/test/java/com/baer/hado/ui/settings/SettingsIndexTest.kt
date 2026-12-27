@@ -86,6 +86,14 @@ class SettingsIndexTest {
     }
 
     @Test
+    fun `text size is found on all three widgets`() {
+        assertEquals(
+            setOf(SettingsPageId.TODO_LOOK, SettingsPageId.PEOPLE_LOOK, SettingsPageId.MONEY_LOOK),
+            search("text size").map { it.page }.toSet()
+        )
+    }
+
+    @Test
     fun `every page has settings and no page lists one twice`() {
         for (page in SettingsPageId.entries) {
             val onPage = SettingsIndex.entries.filter { it.page == page }
@@ -100,8 +108,12 @@ class SettingsIndexTest {
         assertEquals(null, SettingsPageId.named("NOPE"))
         assertEquals(null, SettingsPageId.named(null))
         assertEquals(
-            listOf(SettingsPageId.MONEY_CONNECTION, SettingsPageId.MONEY_LOOK),
+            listOf(SettingsPageId.MONEY_CONNECTION, SettingsPageId.MONEY_VIEWS, SettingsPageId.MONEY_HOME, SettingsPageId.MONEY_LOOK),
             SettingsPageId.of(SettingsArea.MONEY)
+        )
+        assertEquals(
+            listOf(SettingsPageId.PEOPLE_CONNECTION, SettingsPageId.PEOPLE_CONTENT, SettingsPageId.PEOPLE_LOOK),
+            SettingsPageId.of(SettingsArea.PEOPLE)
         )
     }
 }

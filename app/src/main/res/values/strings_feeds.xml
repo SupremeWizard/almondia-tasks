@@ -132,4 +132,41 @@
     <string name="money_show_amounts">Show amounts</string>
     <string name="money_hide_amounts">Hide amounts</string>
     <string name="money_hide_amounts_desc">Shows only percentages. The eye on the widget does the same.</string>
+
+    <!-- The People and Money widgets' own settings (1.8.1) -->
+    <plurals name="people_more_people">
+        <item quantity="one">%1$d more person in People</item>
+        <item quantity="other">%1$d more people in People</item>
+    </plurals>
+    <plurals name="people_more_lines">
+        <item quantity="one">%1$d more line in People</item>
+        <item quantity="other">%1$d more lines in People</item>
+    </plurals>
+    <string name="feed_page_content">Content</string>
+    <string name="feed_page_views">Views</string>
+    <string name="feed_count_all">All</string>
+    <string name="people_set_lines">Lines on each person</string>
+    <string name="people_set_ask">What to ask them</string>
+    <string name="people_set_owe">What you owe them</string>
+    <string name="people_set_reply">Mail they wait on</string>
+    <string name="people_set_know">What to know</string>
+    <string name="people_set_private">Private notes</string>
+    <string name="people_set_private_desc">Only how many there are; the notes themselves never come to the phone</string>
+    <string name="people_set_amount">How much</string>
+    <string name="people_set_max_people">People shown</string>
+    <string name="people_set_max_lines">Lines per person</string>
+    <string name="money_set_tabs">Tabs on the widget</string>
+    <string name="money_set_tabs_desc">Switch a tab off to leave it out. Hold the handle and drag, or tap the arrows, to change the order.</string>
+    <string name="money_set_move_up">Move %1$s up</string>
+    <string name="money_set_move_down">Move %1$s down</string>
+    <string name="money_set_opens">Opens on</string>
+    <string name="money_set_first">First tab</string>
+    <string name="money_set_first_auto">Automatic: the first tab in the list</string>
+    <string name="money_set_sections">Sections on Home</string>
+    <string name="money_set_more">Coming up and checks</string>
+    <string name="money_set_days">How far ahead Coming up looks</string>
+    <string name="money_set_days_all">Everything Money sends</string>
+    <string name="money_set_days_n">The next %1$d days</string>
+    <string name="money_set_check_buttons">Check buttons</string>
+    <string name="money_set_check_buttons_desc">Add a check and Check photo, under the checking account</string>
 </resources>
