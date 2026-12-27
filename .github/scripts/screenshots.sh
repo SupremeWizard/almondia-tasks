@@ -50,6 +50,8 @@ grep -E "TransactionTooLarge|Direct widget render failed|Error in Glance App Wid
 grep -A 12 -E "Direct widget render failed|Error in Glance App Widget" shots/logcat.txt | head -80 || true
 echo "===== row order end-to-end ====="
 grep "rowOrder e2e" shots/logcat.txt || echo "rowOrder e2e line not found"
+# The settings checks, on lines of their own: the list above is cut after 600 lines.
+grep -E "A5Shots : settings " shots/logcat.txt || echo "no settings lines"
 echo "===== crash buffer ====="
 head -100 shots/crash.txt
 # The artifact store may be unreachable for the reviewer; also print each image as base64.

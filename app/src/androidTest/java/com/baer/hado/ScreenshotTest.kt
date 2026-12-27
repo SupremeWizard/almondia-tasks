@@ -328,8 +328,19 @@ class ScreenshotTest {
     private fun onScreen(text: String, waitMs: Long = 5000): Boolean =
         device.wait(Until.hasObject(By.text(text)), waitMs) == true
 
+    /** Taps [text]. The screen may be redrawn between finding it and the tap, so a stale find is looked up again. */
     private fun tapOnScreen(text: String) {
-        (device.wait(Until.findObject(By.text(text)), 6000) ?: error("\"$text\" not found")).click()
+        var tries = 0
+        while (true) {
+            val found = device.wait(Until.findObject(By.text(text)), 6000) ?: error("\"$text\" not found")
+            try {
+                found.click()
+                break
+            } catch (e: androidx.test.uiautomator.StaleObjectException) {
+                if (++tries >= 4) throw e
+                Thread.sleep(500)
+            }
+        }
         device.waitForIdle(2000)
         Thread.sleep(900)
     }

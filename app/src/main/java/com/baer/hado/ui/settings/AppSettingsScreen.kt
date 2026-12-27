@@ -395,8 +395,8 @@ fun AppSettingsScreen(
             }
 
             if (section == SettingsPageId.APP_APPEARANCE) {
-            // --- Appearance ---
-            SettingsGroup(title = stringResource(R.string.section_appearance)) {
+            // --- Appearance --- (the page's title already says so)
+            SettingsGroup(title = null) {
                 SettingsChoiceRow(
                     title = stringResource(R.string.settings_a5_theme),
                     icon = Icons.Outlined.DarkMode,
@@ -482,7 +482,7 @@ fun AppSettingsScreen(
 
             if (section == SettingsPageId.APP_NOTIFICATIONS) {
             // --- Notifications ---
-            SettingsGroup(title = stringResource(R.string.section_notifications)) {
+            SettingsGroup(title = null) {
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_overdue_notifications),
                     summary = if (notificationPermissionDenied) {
