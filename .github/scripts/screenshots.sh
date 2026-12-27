@@ -52,6 +52,8 @@ echo "===== row order end-to-end ====="
 grep "rowOrder e2e" shots/logcat.txt || echo "rowOrder e2e line not found"
 # The settings checks, on lines of their own: the list above is cut after 600 lines.
 grep -E "A5Shots : settings " shots/logcat.txt || echo "no settings lines"
+echo "out-of-date screen descriptions: $(grep -c "A5Shots : tree: " shots/logcat.txt || true)"
+grep -E "A5Shots : tree: " shots/logcat.txt | head -12 || true
 echo "===== crash buffer ====="
 head -100 shots/crash.txt
 # The artifact store may be unreachable for the reviewer; also print each image as base64.

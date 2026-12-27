@@ -325,18 +325,58 @@ class ScreenshotTest {
         Log.i(TAG, "settings $label: " + if (ok) "PASS" else "FAIL")
     }
 
-    private fun onScreen(text: String, waitMs: Long = 5000): Boolean =
-        device.wait(Until.hasObject(By.text(text)), waitMs) == true
+    /**
+     * The test reads the screen through a description of it, and the system keeps a copy of that description.
+     * A Compose screen that changes in place does not always tell the system, so the copy can be out of date
+     * for many seconds while the screen itself is right. Setting the reader's options again drops the copy.
+     */
+    @Suppress("DEPRECATION")
+    private fun freshTree() {
+        try {
+            device.setCompressedLayoutHeirarchy(false)
+        } catch (t: Throwable) {
+            Log.w(TAG, "freshTree failed", t)
+        }
+    }
 
-    /** True once [text] is gone. The screen's description can trail what is drawn, so this waits for it. */
-    private fun offScreen(text: String, waitMs: Long = 5000): Boolean =
-        device.wait(Until.gone(By.text(text)), waitMs) == true
+    /** Finds [selector] on the screen as it is now, looking again until [waitMs] have passed. */
+    private fun look(selector: androidx.test.uiautomator.BySelector, waitMs: Long = 5000): androidx.test.uiautomator.UiObject2? {
+        val end = System.currentTimeMillis() + waitMs
+        var first = true
+        while (true) {
+            val before = if (first) try { device.hasObject(selector) } catch (t: Throwable) { false } else false
+            freshTree()
+            val found = try {
+                device.findObject(selector)
+            } catch (e: androidx.test.uiautomator.StaleObjectException) {
+                null
+            }
+            if (first && before != (found != null)) Log.i(TAG, "tree: the saved copy was out of date for $selector")
+            first = false
+            if (found != null) return found
+            if (System.currentTimeMillis() >= end) return null
+            Thread.sleep(250)
+        }
+    }
+
+    private fun onScreen(text: String, waitMs: Long = 5000): Boolean = look(By.text(text), waitMs) != null
+
+    /** True once [text] is gone from the screen as it is now. */
+    private fun offScreen(text: String, waitMs: Long = 5000): Boolean {
+        val end = System.currentTimeMillis() + waitMs
+        while (true) {
+            freshTree()
+            if (!device.hasObject(By.text(text))) return true
+            if (System.currentTimeMillis() >= end) return false
+            Thread.sleep(250)
+        }
+    }
 
     /** Taps [text]. The screen may be redrawn between finding it and the tap, so a stale find is looked up again. */
     private fun tapOnScreen(text: String) {
         var tries = 0
         while (true) {
-            val found = device.wait(Until.findObject(By.text(text)), 6000) ?: error("\"$text\" not found")
+            val found = look(By.text(text), 6000) ?: error("\"$text\" not found")
             try {
                 found.click()
                 break
@@ -351,7 +391,7 @@ class ScreenshotTest {
 
     /** Types into the first text field on screen, which on the settings screens is the search box. */
     private fun typeSearch(text: String) {
-        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 8000)
+        val field = look(By.clazz("android.widget.EditText"), 8000)
             ?: error("Search field not found")
         field.text = text
         device.waitForIdle(2000)
@@ -375,11 +415,11 @@ class ScreenshotTest {
     fun t09_settingsSearch() = mainActivityShot("09_settings_home_dark", ThemeMode.DARK) {
         openSettings()
         typeSearch("text size")
-        val found = onScreen("Font Size") && device.hasObject(By.textContains("ToDo widget")) && offScreen("Appearance")
+        val found = onScreen("Font Size") && look(By.textContains("ToDo widget"), 3000) != null && offScreen("Appearance")
         capture("09_settings_search_results_dark")
         settingsCheck("search finds a widget's setting by other words for it", found)
         typeSearch("zebra crossing")
-        settingsCheck("search says when nothing matches", device.wait(Until.hasObject(By.textContains("No setting matches")), 4000) == true)
+        settingsCheck("search says when nothing matches", look(By.textContains("No setting matches"), 4000) != null)
         typeSearch("language")
         tapOnScreen("App language")
         Thread.sleep(700)
@@ -487,7 +527,7 @@ class ScreenshotTest {
             scrollToText(ROW_ORDER_RESET)
             // Bring the first row back into view when Reset order ended up near the top of the screen.
             var back = 0
-            while (device.wait(Until.hasObject(By.desc("Move Checkbox down")), 1500) != true && back < 6) {
+            while (look(By.desc("Move Checkbox down"), 1500) == null && back < 6) {
                 swipeContent(down = false)
                 back++
             }
@@ -495,11 +535,11 @@ class ScreenshotTest {
                 // Each move takes the row one place down, which can be past the bottom of the screen.
                 var tries = 0
                 while (true) {
-                    var down = device.wait(Until.findObject(By.desc("Move Checkbox down")), 3000)
+                    var down = look(By.desc("Move Checkbox down"), 3000)
                     var nudges = 0
                     while (down == null && nudges < 4) {
                         swipeContent(down = true)
-                        down = device.wait(Until.findObject(By.desc("Move Checkbox down")), 1500)
+                        down = look(By.desc("Move Checkbox down"), 1500)
                         nudges++
                     }
                     try {
@@ -719,7 +759,7 @@ class ScreenshotTest {
         capture("37_widget_settings_search_dark")
         // A widget's own screen searches only that widget.
         typeSearch("theme")
-        val onlyOwn = device.wait(Until.hasObject(By.textContains("No setting matches")), 4000) == true
+        val onlyOwn = look(By.textContains("No setting matches"), 4000) != null
         typeSearch("voice")
         tapOnScreen("Voice button")
         Thread.sleep(600)
@@ -1415,7 +1455,7 @@ class ScreenshotTest {
     private fun scrollToText(text: String) {
         fun visible(): Boolean {
             device.waitForIdle(1500)
-            return device.wait(Until.hasObject(By.text(text)), 1200) == true
+            return look(By.text(text), 1200) != null
         }
         for (down in listOf(true, false)) {
             var tries = 0
