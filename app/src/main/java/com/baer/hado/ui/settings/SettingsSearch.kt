@@ -4,13 +4,16 @@ import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.baer.hado.R
@@ -47,7 +50,11 @@ val SettingsPageId.icon: ImageVector
         SettingsPageId.TODO_FILTERS -> Icons.Outlined.FilterList
         SettingsPageId.TODO_ACTIONS -> Icons.Outlined.TouchApp
         SettingsPageId.PEOPLE_CONNECTION -> Icons.Outlined.Link
+        SettingsPageId.PEOPLE_CONTENT -> Icons.AutoMirrored.Outlined.ViewList
+        SettingsPageId.PEOPLE_LOOK -> Icons.Outlined.Palette
         SettingsPageId.MONEY_CONNECTION -> Icons.Outlined.Link
+        SettingsPageId.MONEY_VIEWS -> Icons.Outlined.Tab
+        SettingsPageId.MONEY_HOME -> Icons.Outlined.Home
         SettingsPageId.MONEY_LOOK -> Icons.Outlined.Palette
     }
 

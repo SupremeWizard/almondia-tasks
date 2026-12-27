@@ -5,6 +5,16 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.1] - 2026-12-26
+
+### Added
+- People widget settings, on two new pages. Content: which lines each person gets (what to ask, what you owe, mail they wait on, what to know, the private notes count), how many people, and how many lines per person; what is cut is counted on the widget ("3 more people in People"). Look: text size and background opacity
+- Money widget settings, on two new pages and a fuller Look page. Views: which tabs the widget has, their order (drag, or the arrows), and the first tab. Home: its sections (Transfers to make, On the way, Checks, Coming up), how far ahead Coming up looks, and the two check buttons. Look: text size, background opacity, hide amounts
+- All of these are found by the settings search and saved the moment they are changed. They are shared by every People or Money widget on the home screen
+
+### Notes
+- These settings only leave things out or reorder them on this phone. A tab that Money keeps from a person is not offered, and no setting brings it back
+
 ## [1.8.0] - 2026-12-26
 
 ### Changed

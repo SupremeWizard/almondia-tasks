@@ -123,6 +123,20 @@ internal object FeedWidgets {
         publishFeedWidget(if (kind == FeedKind.PEOPLE) PeopleWidget() else MoneyWidget(), context, id)
     }
 
+    /**
+     * Every Money widget forgets the tab that was tapped on it and shows the first tab again: for when the
+     * person changes which tab comes first.
+     */
+    fun resetMoneyTabs(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            ids(app, FeedKind.MONEY).forEach { id ->
+                updateAppWidgetState(app, id) { it.remove(FeedWidgetKeys.MONEY_VIEW_KEY) }
+            }
+            redraw(app, FeedKind.MONEY)
+        }
+    }
+
     suspend fun redrawAll(context: Context) = FeedKind.entries.forEach { redraw(context, it) }
 
     /** The refresh button was tapped: every People and Money widget shows the turning circle, since one read serves all. */

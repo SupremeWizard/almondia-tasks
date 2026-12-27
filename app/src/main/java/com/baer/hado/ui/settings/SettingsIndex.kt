@@ -23,7 +23,11 @@ enum class SettingsPageId(val area: SettingsArea, @StringRes val title: Int) {
     TODO_FILTERS(SettingsArea.TODO, R.string.section_filters),
     TODO_ACTIONS(SettingsArea.TODO, R.string.settings_page_actions),
     PEOPLE_CONNECTION(SettingsArea.PEOPLE, R.string.feed_connection),
+    PEOPLE_CONTENT(SettingsArea.PEOPLE, R.string.feed_page_content),
+    PEOPLE_LOOK(SettingsArea.PEOPLE, R.string.settings_page_look),
     MONEY_CONNECTION(SettingsArea.MONEY, R.string.feed_connection),
+    MONEY_VIEWS(SettingsArea.MONEY, R.string.feed_page_views),
+    MONEY_HOME(SettingsArea.MONEY, R.string.money_home),
     MONEY_LOOK(SettingsArea.MONEY, R.string.settings_page_look);
 
     companion object {
@@ -88,9 +92,28 @@ object SettingsIndex {
         // People widget
         SettingEntry(SettingsPageId.PEOPLE_CONNECTION, R.string.feed_address, keywords = "url server people"),
         SettingEntry(SettingsPageId.PEOPLE_CONNECTION, R.string.feed_token, keywords = "key connect disconnect remove"),
+        SettingEntry(SettingsPageId.PEOPLE_CONTENT, R.string.people_set_ask, keywords = "lines questions show hide"),
+        SettingEntry(SettingsPageId.PEOPLE_CONTENT, R.string.people_set_owe, keywords = "lines promised show hide"),
+        SettingEntry(SettingsPageId.PEOPLE_CONTENT, R.string.people_set_reply, keywords = "lines email waiting reply show hide"),
+        SettingEntry(SettingsPageId.PEOPLE_CONTENT, R.string.people_set_know, keywords = "lines facts notes show hide"),
+        SettingEntry(SettingsPageId.PEOPLE_CONTENT, R.string.people_set_private, R.string.people_set_private_desc, "lines sensitive lock show hide"),
+        SettingEntry(SettingsPageId.PEOPLE_CONTENT, R.string.people_set_max_people, keywords = "how many limit count"),
+        SettingEntry(SettingsPageId.PEOPLE_CONTENT, R.string.people_set_max_lines, keywords = "how many limit count"),
+        SettingEntry(SettingsPageId.PEOPLE_LOOK, R.string.section_font_size, keywords = "text size small large"),
+        SettingEntry(SettingsPageId.PEOPLE_LOOK, R.string.section_bg_opacity, keywords = "transparent see through background"),
         // Money widget
         SettingEntry(SettingsPageId.MONEY_CONNECTION, R.string.feed_address, keywords = "url server money"),
         SettingEntry(SettingsPageId.MONEY_CONNECTION, R.string.feed_token, keywords = "key connect disconnect remove"),
+        SettingEntry(SettingsPageId.MONEY_VIEWS, R.string.money_set_tabs, R.string.money_set_tabs_desc, "views order reorder hide home net worth portfolio cards"),
+        SettingEntry(SettingsPageId.MONEY_VIEWS, R.string.money_set_first, keywords = "opens on default start tab view"),
+        SettingEntry(SettingsPageId.MONEY_HOME, R.string.money_home_transfers, keywords = "section show hide"),
+        SettingEntry(SettingsPageId.MONEY_HOME, R.string.money_home_on_the_way, keywords = "section incoming arriving show hide"),
+        SettingEntry(SettingsPageId.MONEY_HOME, R.string.money_checks, keywords = "section cheque written show hide"),
+        SettingEntry(SettingsPageId.MONEY_HOME, R.string.money_home_coming, keywords = "section bills payments ahead show hide"),
+        SettingEntry(SettingsPageId.MONEY_HOME, R.string.money_set_days, keywords = "coming up days week month limit"),
+        SettingEntry(SettingsPageId.MONEY_HOME, R.string.money_set_check_buttons, R.string.money_set_check_buttons_desc, "cheque camera picture add"),
+        SettingEntry(SettingsPageId.MONEY_LOOK, R.string.section_font_size, keywords = "text size small large"),
+        SettingEntry(SettingsPageId.MONEY_LOOK, R.string.section_bg_opacity, keywords = "transparent see through background"),
         SettingEntry(SettingsPageId.MONEY_LOOK, R.string.money_hide_amounts, R.string.money_hide_amounts_desc, "privacy balance eye")
     )
 

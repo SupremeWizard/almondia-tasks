@@ -155,7 +155,8 @@ internal class FeedColors(
         private val INK_NIGHT = Color(0xFFE6E6EE)
 
         /** [forcedDark] is null when the widget follows the system's mode. */
-        fun from(day: ColorScheme, night: ColorScheme, forcedDark: Boolean?): FeedColors {
+        fun from(day: ColorScheme, night: ColorScheme, forcedDark: Boolean?, frameAlpha: Float = 1f): FeedColors {
+            val alpha = frameAlpha.coerceIn(0f, 1f)
             val pick: (Color, Color) -> ColorProvider = { light, dark ->
                 when (forcedDark) {
                     null -> DayNightColorProvider(day = light, night = dark)
@@ -165,7 +166,10 @@ internal class FeedColors(
             }
             return FeedColors(
                 // By day the cards are the lightest thing; by night the background is the darkest.
-                frame = pick(lerp(day.surface, day.surfaceVariant, 0.4f), night.surface),
+                // The person may let the wallpaper show through the backdrop; the cards stay solid.
+                frame = pick(
+                    lerp(day.surface, day.surfaceVariant, 0.4f).copy(alpha = alpha), night.surface.copy(alpha = alpha)
+                ),
                 card = pick(lerp(day.surface, Color.White, 0.8f), lerp(night.surface, night.surfaceVariant, 0.22f)),
                 chip = pick(lerp(day.surface, day.surfaceVariant, 0.85f), lerp(night.surface, night.surfaceVariant, 0.45f)),
                 text = pick(day.onSurface, night.onSurface),

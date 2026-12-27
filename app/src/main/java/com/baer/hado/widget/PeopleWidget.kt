@@ -40,6 +40,7 @@ import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedParser
 import com.baer.hado.feed.FeedStore
 import com.baer.hado.feed.PeopleFeed
+import com.baer.hado.feed.PeopleLook
 import com.baer.hado.feed.TodayPerson
 import java.time.LocalDate
 import java.time.ZoneId
@@ -50,7 +51,7 @@ import java.time.format.FormatStyle
 class PeopleWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
-        FeedWidgetTheme { Content() }
+        FeedWidgetTheme(FeedKind.PEOPLE) { Content() }
     }
 
     @Composable
@@ -81,7 +82,7 @@ class PeopleWidget : GlanceAppWidget() {
                     context.getString(if (isToday(feed, today)) R.string.people_none_today else R.string.people_waiting_today),
                     null, actionRunCallback<RefreshFeedsAction>()
                 )
-                else -> PeopleList(feed, today, address)
+                else -> PeopleList(feed, today, address, store.peopleLook)
             }
         }
     }
@@ -89,8 +90,9 @@ class PeopleWidget : GlanceAppWidget() {
     private fun isToday(feed: PeopleFeed, today: LocalDate) = feed.date == today
 
     @Composable
-    private fun PeopleList(feed: PeopleFeed, today: LocalDate, address: String) {
+    private fun PeopleList(feed: PeopleFeed, today: LocalDate, address: String, look: PeopleLook) {
         val context = LocalContext.current
+        val (people, morePeople) = look.people(feed.people)
         LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
             if (!isToday(feed, today)) {
                 item {
@@ -101,16 +103,27 @@ class PeopleWidget : GlanceAppWidget() {
                     )
                 }
             }
-            items(feed.people, itemId = { stableId(it.id) }) { person ->
-                Column(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp)) { PersonCard(person, address) }
+            items(people, itemId = { stableId(it.id) }) { person ->
+                Column(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp)) { PersonCard(person, address, look) }
+            }
+            if (morePeople > 0) {
+                item {
+                    // The person chose to see only the first few here; the rest are one tap away.
+                    FeedText(
+                        context.resources.getQuantityString(R.plurals.people_more_people, morePeople, morePeople),
+                        13.sp, LocalFeedColors.current.accent, medium = true,
+                        modifier = GlanceModifier.fillMaxWidth().clickable(openPage(address, "/")).padding(vertical = 4.dp)
+                    )
+                }
             }
         }
     }
 
     @Composable
-    private fun PersonCard(person: TodayPerson, address: String) {
+    private fun PersonCard(person: TodayPerson, address: String, look: PeopleLook) {
         val context = LocalContext.current
         val colors = LocalFeedColors.current
+        val lines = look.lines(person)
         Column(
             modifier = GlanceModifier
                 .fillMaxWidth()
@@ -141,18 +154,24 @@ class PeopleWidget : GlanceAppWidget() {
                 }
             }
             Spacer(GlanceModifier.height(3.dp))
-            person.ask.forEach { line ->
+            lines.ask.forEach { line ->
                 when (line.kind) {
                     AskKind.ASK -> Line(R.drawable.ic_line_message, context.getString(R.string.people_ask), colors.accent, line.text)
                     AskKind.OWE -> Line(R.drawable.ic_line_arrow_right, context.getString(R.string.people_owe), colors.bad, line.text)
                     AskKind.REPLY -> Line(R.drawable.ic_line_mail, context.getString(R.string.people_reply), colors.bad, line.text)
                 }
             }
-            person.know.forEach { Line(R.drawable.ic_line_info, context.getString(R.string.people_know), colors.muted, it) }
-            if (person.privateCount > 0) {
+            lines.know.forEach { Line(R.drawable.ic_line_info, context.getString(R.string.people_know), colors.muted, it) }
+            if (lines.privateCount > 0) {
                 Line(
                     R.drawable.ic_line_lock, context.getString(R.string.people_private), colors.muted,
-                    context.resources.getQuantityString(R.plurals.people_private_count, person.privateCount, person.privateCount)
+                    context.resources.getQuantityString(R.plurals.people_private_count, lines.privateCount, lines.privateCount)
+                )
+            }
+            if (lines.more > 0) {
+                FeedText(
+                    context.resources.getQuantityString(R.plurals.people_more_lines, lines.more, lines.more),
+                    12.sp, colors.muted, modifier = GlanceModifier.padding(top = 4.dp)
                 )
             }
             if (person.ask.isEmpty() && person.know.isEmpty() && person.privateCount == 0) {
