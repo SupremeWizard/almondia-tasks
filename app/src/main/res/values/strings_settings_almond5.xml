@@ -79,4 +79,17 @@
     <string name="settings_todo_widget_named">ToDo widget %1$d: %2$s</string>
     <string name="cd_open">Open</string>
     <string name="cd_search">Search</string>
+
+    <!-- 1.10.0: whose items show, and Money and People pages inside the app -->
+    <string name="settings_a5_group_people">Whose items</string>
+    <string name="settings_only_my_items">Only my items</string>
+    <string name="settings_only_my_items_desc">List pages show the items you added or that are for you. Shared lists show everyone\'s. Home Assistant itself still shows every list to everyone.</string>
+    <string name="settings_shared_lists">Shared lists</string>
+    <string name="settings_shared_lists_desc">Everyone sees every item of these lists, here and on a ToDo widget set to Me.</string>
+    <string name="settings_shared_lists_none">None</string>
+    <plurals name="items_of_others_hidden">
+        <item quantity="one">%d item of someone else isn\'t shown</item>
+        <item quantity="other">%d items of other people aren\'t shown</item>
+    </plurals>
+    <string name="feed_page_no_browser">No browser on this phone can open the page</string>
 </resources>
