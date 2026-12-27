@@ -8,6 +8,7 @@ import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.HaState
 import com.baer.hado.data.model.TodoItem
 import com.baer.hado.data.model.TodoItemStatus
+import com.baer.hado.widget.ListIconManager
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,8 +34,12 @@ class TodoRepository @Inject constructor(
             return Result.success(localStore.getLists())
         }
         return try {
+            val accountId = tokenManager.activeAccountId
             val states = apiService.getStates()
             val todoEntities = states.filter { it.entityId.startsWith("todo.") }
+            ListIconManager.rememberHaIcons(context, todoEntities.associate {
+                TokenManager.scopedKey(accountId, it.entityId) to it.attributes.icon
+            })
             Result.success(todoEntities)
         } catch (e: Exception) {
             Result.failure(e)

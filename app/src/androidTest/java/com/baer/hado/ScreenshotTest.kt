@@ -29,12 +29,15 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.baer.hado.almondia.Person
+import com.baer.hado.data.api.HaApiService
 import com.baer.hado.data.local.AppPreferencesManager
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
+import com.baer.hado.data.model.HaState
 import com.baer.hado.data.model.TodoItem
 import com.baer.hado.data.model.TodoItemStatus
+import com.baer.hado.data.repository.TodoRepository
 import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedStatus
 import com.baer.hado.feed.FeedStore
@@ -64,12 +67,14 @@ import com.baer.hado.widget.WidgetSettingsManager
 import com.baer.hado.widget.publishFeedWidget
 import com.google.gson.Gson
 import kotlinx.coroutines.runBlocking
+import okhttp3.ResponseBody
 import org.junit.AfterClass
 import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
+import retrofit2.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
@@ -474,6 +479,100 @@ class ScreenshotTest {
             settle()
             settingsCheck("the switch is saved", !AppPreferencesManager.loadOnlyMyItems(context))
         }
+    }
+
+    /** A list's icon in Home Assistant shows on the app's own pages, from the read of the lists to the page. */
+    @Test
+    fun t20_listIconsFromHomeAssistant() {
+        val icons = context.getSharedPreferences("hado_list_icons", Context.MODE_PRIVATE)
+        val names = listOf(
+            "parking", "truck-delivery-outline", "bank-outline", "food-apple-outline", "home-outline", "server",
+            "chef-hat", "microsoft", "bag-suitcase-outline", "tshirt-crew-outline", "passport", "ski",
+            "account-group-outline", "flask-outline", "account-heart-outline", "cart-outline", "gondola"
+        )
+        safely("20_icons_draw") {
+            val blank = names.filterNot { name ->
+                val drawn = ListIconManager.renderMdiBitmap(context, "mdi:$name", 48, android.graphics.Color.BLACK)
+                drawn != null && (0 until 48 * 48).any { android.graphics.Color.alpha(drawn.getPixel(it % 48, it / 48)) > 200 }
+            }
+            settingsCheck("every list icon draws (not drawn: $blank)", blank.isEmpty())
+        }
+        safely("20_icons_read") {
+            val tokens = TokenManager(context)
+            try {
+                tokens.isDemoMode = false
+                tokens.addOrUpdateAccount("https://home.example.com", "not-a-token", null, 0L)
+                val repository = TodoRepository(StatesOnlyApi { statesWith("mdi:gondola") }, gson, tokens, context)
+                runBlocking { repository.getTodoLists() }
+                val read = ListIconManager.resolveIcon(context, "todo.sample_slopes")?.value
+                val none = ListIconManager.resolveIcon(context, "todo.sample_plain")?.value
+                settingsCheck("a list's Home Assistant icon is kept when the app reads the lists ($read)", read == "mdi:gondola")
+                settingsCheck("a list without one has the clipboard ($none)", none == "mdi:clipboard-list")
+                ListIconManager.setMdi(context, "todo.sample_slopes", "mdi:star")
+                val own = ListIconManager.resolveIcon(context, "todo.sample_slopes")?.value
+                ListIconManager.clearIcon(context, "todo.sample_slopes")
+                settingsCheck("an icon picked on the phone still wins ($own)", own == "mdi:star")
+                val cleared = TodoRepository(StatesOnlyApi { statesWith(null) }, gson, tokens, context)
+                runBlocking { cleared.getTodoLists() }
+                val after = ListIconManager.resolveIcon(context, "todo.sample_slopes")?.value
+                settingsCheck("an icon taken off in Home Assistant goes at the next read ($after)", after == "mdi:clipboard-list")
+            } finally {
+                tokens.clearAll()
+                tokens.isDemoMode = true
+            }
+        }
+        try {
+            ListIconManager.rememberHaIcons(
+                context,
+                mapOf(
+                    listId(HOME_LIST) to "mdi:home-outline",
+                    listId(GROCERIES_LIST) to "mdi:cart-outline",
+                    listId(LAB_LIST) to "mdi:server"
+                )
+            )
+            mainActivityShot("20_list_icon_in_the_app", ThemeMode.DARK) {
+                settingsCheck("the list page opens with a Home Assistant icon", onScreen(LADDER_SUMMARY))
+            }
+            mainActivityShot("20a_list_icon_move_dialog", ThemeMode.LIGHT) {
+                tapOnScreen(LADDER_SUMMARY)
+                settle()
+                tapOnScreen("Move to list")
+                settle()
+                settingsCheck("the move dialog lists the other lists", onScreen(GROCERIES_LIST) && onScreen(LAB_LIST))
+            }
+            safely("20b_list_icon_from_the_widget") {
+                AppPreferencesManager.saveThemeMode(context, ThemeMode.DARK)
+                val intent = Intent(context, com.baer.hado.widget.AddItemActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    .putExtra("entity_id", listId(GROCERIES_LIST))
+                    .putExtra("list_name", GROCERIES_LIST)
+                    .putExtra("supported_features", LocalTodoStore.ALL_FEATURES)
+                withActivity(intent) {
+                    settle()
+                    settingsCheck("the page a widget opens names its list", onScreen(GROCERIES_LIST))
+                    capture("20b_list_icon_from_the_widget")
+                }
+            }
+        } finally {
+            icons.edit().apply { icons.all.keys.filter { it.startsWith("ha_icon_") }.forEach { remove(it) } }.commit()
+        }
+    }
+
+    private fun statesWith(icon: String?): List<HaState> {
+        val shown = if (icon == null) "" else ",\"icon\":\"$icon\""
+        val json = """[{"entity_id":"todo.sample_slopes","state":"1","attributes":{"friendly_name":"Slopes"$shown}},
+            {"entity_id":"todo.sample_plain","state":"0","attributes":{"friendly_name":"Plain"}}]"""
+        return gson.fromJson(json, Array<HaState>::class.java).toList()
+    }
+
+    /** Home Assistant for the one call that reads the lists. */
+    private class StatesOnlyApi(private val states: () -> List<HaState>) : HaApiService {
+        override suspend fun getStates() = states()
+        override suspend fun getTodoItems(body: Map<String, String>) : Response<ResponseBody> = error("not used")
+        override suspend fun addTodoItem(body: Map<String, String>) : Response<ResponseBody> = error("not used")
+        override suspend fun updateTodoItem(body: Map<String, String>) : Response<ResponseBody> = error("not used")
+        override suspend fun taskAction(body: Map<String, String>) : Response<ResponseBody> = error("not used")
+        override suspend fun removeTodoItem(body: Map<String, String>) : Response<ResponseBody> = error("not used")
     }
 
     /** A phone that changes hands: signing out, or in again, forgets who was signed in before. */

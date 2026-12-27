@@ -158,6 +158,10 @@ class TodoWidgetWorker @AssistedInject constructor(
             AlmondiaStore.saveFromStates(context, httpClient.accountId, states)
             AlmondiaStore.resolveMeIfNeeded(context, httpClient)
 
+            ListIconManager.rememberHaIcons(context, todoEntities.associate {
+                TokenManager.scopedKey(httpClient.accountId, it.entity_id) to it.attributes?.get("icon") as? String
+            })
+
             val allLists = mutableListOf<WidgetListData>()
             for (entity in todoEntities) {
                 val friendlyName = entity.attributes?.get("friendly_name") as? String

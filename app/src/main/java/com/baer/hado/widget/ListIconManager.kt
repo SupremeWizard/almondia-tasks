@@ -12,12 +12,16 @@ import java.io.File
 /**
  * Manages per-list icon overrides. Each entity can have an emoji, MDI icon, or a compressed image.
  * Priority chain: client-side override > HA MDI icon > default fallback.
+ *
+ * Only the screens that read the lists see the HA icon, so each read keeps it here ([rememberHaIcons]) for
+ * the pages that open with just a list's id and name.
  */
 object ListIconManager {
 
     private const val PREFS_NAME = "hado_list_icons"
     private const val KEY_TYPE_PREFIX = "icon_type_"   // "emoji", "mdi", or "image"
     private const val KEY_VALUE_PREFIX = "icon_value_"  // emoji chars, mdi:* string, or file name
+    private const val KEY_HA_PREFIX = "ha_icon_"        // the icon the list had in HA at the last read
     private const val ICONS_DIR = "list_icons"
     private const val ICON_SIZE = 48 // px — small enough for widget, big enough for clarity
 
@@ -44,14 +48,33 @@ object ListIconManager {
     private fun imageFile(context: Context, entityId: String): File =
         File(iconsDir(context), "${entityId.replace(".", "_")}.jpg")
 
+    /** Keeps the icons the lists had in HA at this read, by scoped list key; null for a list without one. */
+    fun rememberHaIcons(context: Context, icons: Map<String, String?>) {
+        val p = prefs(context)
+        val changed = icons.filter { (key, icon) -> p.getString("$KEY_HA_PREFIX$key", null) != icon }
+        if (changed.isEmpty()) return
+        p.edit().apply {
+            changed.forEach { (key, icon) -> putString("$KEY_HA_PREFIX$key", icon) }
+            apply()
+        }
+    }
+
+    /** The icon the list had in HA when the app or a widget last read it. */
+    fun knownHaIcon(context: Context, entityId: String): String? =
+        prefs(context).getString("$KEY_HA_PREFIX$entityId", null)
+
     /**
      * Resolve the icon for an entity using the priority chain:
      * 1. Client-side disabled → null
     * 2. Client-side override (emoji, mdi, or image)
-    * 3. MDI icon from HA
+    * 3. MDI icon from HA: [haIcon], or the one kept from the last read when the caller has none at hand
     * 4. Default fallback (mdi:clipboard-list)
      */
-    fun resolveIcon(context: Context, entityId: String, haIcon: String? = null): ResolvedIcon? {
+    fun resolveIcon(
+        context: Context,
+        entityId: String,
+        haIcon: String? = knownHaIcon(context, entityId)
+    ): ResolvedIcon? {
         val p = prefs(context)
         val type = p.getString("$KEY_TYPE_PREFIX$entityId", null)
         val value = p.getString("$KEY_VALUE_PREFIX$entityId", null)

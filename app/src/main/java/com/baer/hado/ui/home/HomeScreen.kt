@@ -283,6 +283,7 @@ fun HomeScreen(
                         accountId = uiState.activeServerId,
                         listEntityId = selectedList?.entityId,
                         listName = selectedListName,
+                        haIcon = selectedList?.attributes?.icon,
                         activeCount = activeCount,
                         completedCount = completedCount,
                         overdueCount = overdueCount,
@@ -527,6 +528,7 @@ private fun HomeOverviewCard(
     accountId: String?,
     listEntityId: String?,
     listName: String?,
+    haIcon: String?,
     activeCount: Int,
     completedCount: Int,
     overdueCount: Int,
@@ -535,7 +537,8 @@ private fun HomeOverviewCard(
 ) {
     val context = LocalContext.current
     val totalCount = activeCount + completedCount
-    val resolvedIcon = remember(listEntityId) {
+    // The read of the lists keeps each icon, so a changed one here means the kept one changed too.
+    val resolvedIcon = remember(accountId, listEntityId, haIcon) {
         listEntityId?.let { entityId -> ListIconManager.resolveIcon(context, TokenManager.scopedKey(accountId, entityId)) }
     }
 

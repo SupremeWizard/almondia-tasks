@@ -1140,7 +1140,7 @@ private fun MoveToListDialog(
                     val features = target.attributes.supportedFeatures ?: 0
                     val enabled = TodoListFeature.hasFeature(features, TodoListFeature.CREATE_TODO_ITEM)
                     val losses = remember(item, features) { buildMovePayload(item, features).losses }
-                    val icon = remember(target.entityId) { ListIconManager.resolveIcon(context, TokenManager.scopedKey(accountId, target.entityId)) }
+                    val icon = remember(target.entityId, target.attributes.icon) { ListIconManager.resolveIcon(context, TokenManager.scopedKey(accountId, target.entityId)) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

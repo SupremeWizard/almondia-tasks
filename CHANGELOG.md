@@ -5,6 +5,11 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.1] - 2026-12-26
+
+### Fixed
+- The app's list pages, the list a widget opens and the "Move to list" choice drew a clipboard for every list. They now show the icon the list has in Home Assistant, as the ToDo widget does. An icon picked in the app still wins on that phone
+
 ## [1.10.0] - 2026-12-26
 
 ### Added

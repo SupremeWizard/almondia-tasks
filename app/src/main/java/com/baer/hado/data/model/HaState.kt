@@ -10,5 +10,6 @@ data class HaState(
 
 data class HaAttributes(
     @SerializedName("friendly_name") val friendlyName: String? = null,
-    @SerializedName("supported_features") val supportedFeatures: Int? = null
+    @SerializedName("supported_features") val supportedFeatures: Int? = null,
+    val icon: String? = null
 )
