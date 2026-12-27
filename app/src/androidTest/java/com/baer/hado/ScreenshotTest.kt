@@ -622,6 +622,8 @@ class ScreenshotTest {
             press(names[2], 1)
             settingsCheck("the last alert takes the header along", alertsSettleOn(emptySet()) && alertHeader() == null)
         } finally {
+            // The tests after this one find the items open, as they were.
+            items.forEach { store.updateItemStatus(home, it.uid, completed = false) }
             manager.cancelAll()
             device.pressHome()
             context.getSharedPreferences("hado_overdue_notification_state", Context.MODE_PRIVATE).edit().clear().commit()
@@ -2528,7 +2530,8 @@ class ScreenshotTest {
             store.addItem(
                 home, "Call the plumber about the basement drain",
                 "Priority: Medium\nAdded: ${today.minusDays(1)}\nAssigned: person.sharon\nType: Reminder\n\nAsk about the sump pump too.",
-                due = "${today}T15:30:00"
+                // The end of the day: whatever hour the tests run at, this one is not late yet.
+                due = "${today}T23:59:00"
             )
             store.addItem(
                 home, "Replace furnace filter",
