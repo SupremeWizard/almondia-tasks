@@ -89,7 +89,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.baer.hado.R
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.TodoItem
+import com.baer.hado.data.model.TodoListFeature
 import com.baer.hado.ui.theme.AppSpacing
+import com.baer.hado.widget.AlmondiaStore
 import com.baer.hado.widget.ListIconManager
 import com.baer.hado.widget.ListIconPreview
 import com.baer.hado.widget.TodoListEditor
@@ -120,7 +122,19 @@ fun HomeScreen(
         .let { index -> if (index >= 0) index else 0 }
     val selectedListName = selectedList?.attributes?.friendlyName ?: uiState.selectedListId
     var isAddInputFocused by remember { mutableStateOf(false) }
-    val selectedItems = uiState.itemsFor(selectedList?.entityId)
+    // The header counts what the page under it shows, so it follows the same rule (see PersonRule).
+    var personRule by remember(httpClient.accountId) {
+        mutableStateOf(AlmondiaStore.personRule(context, httpClient.accountId))
+    }
+    val allSelectedItems = uiState.itemsFor(selectedList?.entityId)
+    val selectedItems = remember(allSelectedItems, selectedList?.entityId, personRule) {
+        val list = selectedList ?: return@remember allSelectedItems
+        personRule.splitList(
+            list.entityId, list.attributes.friendlyName ?: list.entityId,
+            TodoListFeature.hasFeature(list.attributes.supportedFeatures ?: 0, TodoListFeature.SET_DESCRIPTION_ON_ITEM),
+            allSelectedItems
+        ).items
+    }
     val listSelectorState = rememberLazyListState()
 
     LaunchedEffect(selectedList?.entityId) {
@@ -381,7 +395,8 @@ fun HomeScreen(
                                 }
                             },
                             moveTargets = uiState.todoLists.filter { it.entityId != pageList.entityId },
-                            onItemMoved = { targetId -> viewModel.loadItems(targetId, force = true) }
+                            onItemMoved = { targetId -> viewModel.loadItems(targetId, force = true) },
+                            onPersonRule = { personRule = it }
                         )
                     }
                 }

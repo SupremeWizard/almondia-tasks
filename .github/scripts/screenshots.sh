@@ -23,6 +23,10 @@ adb install -r -g "$APP_APK"
 adb install -r -g -t "$TEST_APK"
 adb shell appwidget grantbind --package "$APP_ID" --user 0 || true
 adb shell rm -rf /sdcard/Download/almond5-shots || true
+# The emulator's Chrome was never opened, and its welcome screen would cover a page opened from a widget.
+adb shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" || true
+adb shell am set-debug-app --persistent com.android.chrome || true
+adb shell am force-stop com.android.chrome || true
 adb logcat -c || true
 
 timeout 1800 adb shell am instrument -w -r \

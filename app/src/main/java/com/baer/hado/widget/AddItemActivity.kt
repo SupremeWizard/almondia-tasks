@@ -188,7 +188,9 @@ fun TodoListEditor(
     widgetAppWidgetId: Int? = null,
     autoFocusInput: Boolean = false,
     moveTargets: List<HaState> = emptyList(),
-    onItemMoved: (targetEntityId: String) -> Unit = {}
+    onItemMoved: (targetEntityId: String) -> Unit = {},
+    /** The rule this page follows, told again when settings or the signed-in person change it. */
+    onPersonRule: (com.baer.hado.almondia.PersonRule) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val gson = remember { Gson() }
@@ -240,12 +242,9 @@ fun TodoListEditor(
     var personRule by remember(entityId, httpClient.accountId) {
         mutableStateOf(AlmondiaStore.personRule(context, httpClient.accountId))
     }
-    val ruleZone = remember { java.time.ZoneId.systemDefault() }
     fun shownOf(all: List<TodoItem>): com.baer.hado.almondia.PersonRule.Shown<TodoItem> =
-        if (!supportsDescription) com.baer.hado.almondia.PersonRule.Shown(all, 0)
-        else personRule.split(entityId, all, newlyAddedUids, { it.uid }) {
-            com.baer.hado.almondia.ParsedTask.from(entityId, listName, it, ruleZone)
-        }
+        personRule.splitList(entityId, listName, supportsDescription, all, newlyAddedUids)
+    LaunchedEffect(personRule) { onPersonRule(personRule) }
     // Settings can change the rule while this page stays open behind them.
     val ruleLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(ruleLifecycleOwner, entityId, httpClient.accountId) {

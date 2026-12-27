@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.10.0] - 2026-12-26
 
 ### Added
-- "Only my items", on by default: the app's list pages show the items a person added or that are for them, and say how many they leave out. Reminders for late items follow the same rule
+- "Only my items", on by default: the app's list pages show the items a person added or that are for them, and say how many they leave out; the counts above a list leave them out too. Reminders for late items follow the same rule
 - "Shared lists": lists whose items are everyone's. Deliveries is shared from the start; the choice also applies to a ToDo widget set to Me. Both settings are under Lists and items, and the settings search finds them
 
 ### Changed

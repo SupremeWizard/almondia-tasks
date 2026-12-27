@@ -98,6 +98,17 @@ data class PersonRule(
         return Shown(shown, items.size - shown.size)
     }
 
+    /**
+     * [split] for the items of one to-do list as Home Assistant sends them. A list that can't hold notes
+     * ([holdsNotes] false) has no place for an owner's name, so all of it shows.
+     */
+    fun splitList(
+        entityId: String, listName: String, holdsNotes: Boolean, items: List<TodoItem>,
+        alwaysShow: Set<String> = emptySet(), zone: ZoneId = ZoneId.systemDefault()
+    ): Shown<TodoItem> =
+        if (!holdsNotes) Shown(items, 0)
+        else split(entityId, items, alwaysShow, { it.uid }) { ParsedTask.from(entityId, listName, it, zone) }
+
     data class Shown<T>(val items: List<T>, val hidden: Int)
 
     companion object {

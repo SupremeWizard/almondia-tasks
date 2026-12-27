@@ -434,12 +434,14 @@ class ScreenshotTest {
             mainActivityShot("16_only_my_items", ThemeMode.LIGHT) {
                 settingsCheck("a list page shows only one's own items", onScreen(plumber) && offScreen(filter) && offScreen(LADDER_SUMMARY))
                 settingsCheck("a list page says how many items it leaves out", onScreen("3 items of other people aren't shown"))
+                settingsCheck("the counts above a list leave them out too", offScreen("1/4 done") && offScreen("1 overdue"))
             }
         }
         signedInAs("person.sharon", shared = setOf(listId(HOME_LIST))) {
             mainActivityShot("16a_shared_list", ThemeMode.DARK) {
                 settingsCheck("a shared list shows everyone's items", onScreen(plumber) && onScreen(filter) && onScreen(LADDER_SUMMARY))
                 settingsCheck("a shared list leaves nothing out", offScreen("3 items of other people aren't shown"))
+                settingsCheck("the counts above a shared list hold everything", onScreen("1/4 done") && onScreen("1 overdue"))
             }
         }
         signedInAs("person.sharon", shared = null) {

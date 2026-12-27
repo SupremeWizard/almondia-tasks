@@ -68,6 +68,13 @@ class PersonRuleTest {
     }
 
     @Test
+    fun `a list that can't hold notes shows whole`() {
+        val rule = PersonRule(me = dana)
+        assertEquals(0, rule.splitList("todo.simple", "Simple", holdsNotes = false, items = items).hidden)
+        assertEquals(3, rule.splitList("todo.simple", "Simple", holdsNotes = true, items = items).hidden)
+    }
+
+    @Test
     fun `the order of the list is kept`() {
         val result = shown(PersonRule(me = robin), "todo.shopping")
         assertEquals(listOf("robinMade", "robinForDana", "robinAssignedDana", "robinDone"), result.items.map { it.uid })
