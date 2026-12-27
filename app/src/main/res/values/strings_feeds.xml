@@ -142,8 +142,6 @@
         <item quantity="one">%1$d more line in People</item>
         <item quantity="other">%1$d more lines in People</item>
     </plurals>
-    <string name="feed_page_content">Content</string>
-    <string name="feed_page_views">Views</string>
     <string name="feed_count_all">All</string>
     <string name="people_set_lines">Lines on each person</string>
     <string name="people_set_ask">What to ask them</string>
@@ -163,7 +161,6 @@
     <string name="money_set_first">First tab</string>
     <string name="money_set_first_auto">Automatic: the first tab in the list</string>
     <string name="money_set_sections">Sections on Home</string>
-    <string name="money_set_more">Coming up and checks</string>
     <string name="money_set_days">How far ahead Coming up looks</string>
     <string name="money_set_days_all">Everything Money sends</string>
     <string name="money_set_days_n">The next %1$d days</string>

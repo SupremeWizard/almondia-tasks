@@ -924,7 +924,7 @@ class ScreenshotTest {
         widgetSettingsShot("33_widget_settings_row_order_dark", ThemeMode.DARK, scrolls = 0, scrollToText = ROW_ORDER_RESET, page = SettingsPageId.TODO_LOOK)
 
     /**
-     * End to end: move the checkbox to the end with the arrows, save with the check mark, then read the saved
+     * End to end: move the checkbox to the end with the arrows, which saves it, then read the saved
      * order back and draw the widget with it. The result is logged as "rowOrder e2e".
      */
     @Test
@@ -970,10 +970,7 @@ class ScreenshotTest {
             }
             settle()
             capture("34_widget_settings_row_order_moved_light")
-            val save = device.findObject(By.desc(context.getString(com.baer.hado.R.string.cd_save)))
-                ?: error("Save button not found")
-            save.click()
-            Thread.sleep(2500)
+            settingsCheck("the ToDo widget's settings have no Save button", device.findObject(By.desc("Save")) == null)
         }
         val saved = WidgetSettingsManager.load(context, appWidgetId).rowOrder
         val expected = listOf(
@@ -1156,17 +1153,109 @@ class ScreenshotTest {
         -1
     }
 
-    @Test
-    fun t36_widgetSettingsPages() = widgetSettingsShot("36_widget_settings_look_light", ThemeMode.LIGHT, scrolls = 0) {
-        settingsCheck("the ToDo widget opens on Lists", onScreen("Lists to Show") && offScreen("Font Size"))
+    /** The texts named [names], from the top of the screen down or from left to right. */
+    private fun inOrder(names: List<String>, across: Boolean): Boolean {
+        val at = names.map { name ->
+            val bounds = look(By.text(name), 4000)?.visibleBounds ?: return false
+            if (across) bounds.left else bounds.top
+        }
+        return at == at.sorted() && at.toSet().size == at.size
+    }
+
+    /** The chips as they stand, left to right, and the three rows every Look page starts with. */
+    private fun lookPageCheck(widget: String, chips: List<String>) {
+        settingsCheck("$widget's tabs are in the same order as the others ($chips)", inOrder(chips, across = true))
         tapOnScreen("Look")
         settle()
+        settingsCheck(
+            "$widget's Look page starts with theme, text size and background",
+            inOrder(listOf("Theme", "Font Size", "Background Opacity"), across = false) &&
+                inOrder(listOf("Light", "Dark", "System"), across = true)
+        )
+    }
+
+    @Test
+    fun t36_widgetSettingsPages() = widgetSettingsShot("36_widget_settings_look_light", ThemeMode.LIGHT, scrolls = 0) {
+        settingsCheck("the ToDo widget opens on Content", onScreen("Lists to Show") && offScreen("Font Size"))
+        lookPageCheck("the ToDo widget", listOf("Content", "Look", "Actions", "Connection"))
         settingsCheck("the ToDo widget's Look page", onScreen("Font Size") && offScreen("Lists to Show"))
         tapOnScreen("Actions")
         settle()
         capture("36_widget_settings_actions_light")
         settingsCheck("the ToDo widget's Actions page", onScreen("Open items in") && offScreen("Font Size"))
+        tapOnScreen("Connection")
+        settle()
+        capture("36_widget_settings_connection_light")
+        settingsCheck("the ToDo widget's Connection page", onScreen("Refresh Interval") && offScreen("Open items in"))
         tapOnScreen("Look")
+    }
+
+    /** A tap on a widget's Look page changes the theme there, in the app, and on a widget; the ToDo page saves by itself. */
+    @Test
+    fun t39_themeAndSavingOnTheLookPage() {
+        try {
+            widgetSettingsShot("39_after_back", ThemeMode.LIGHT, scrolls = 0, page = SettingsPageId.TODO_LOOK) {
+                val id = boundWidgetId ?: FAKE_WIDGET_ID
+                val before = screenBrightness()
+                tapOnScreen("Dark")
+                Thread.sleep(1200)
+                val after = screenBrightness()
+                settingsCheck("Dark on the Look page is saved", AppPreferencesManager.loadThemeMode(context) == ThemeMode.DARK)
+                settingsCheck("and darkens the page at once ($before to $after)", before > 150 && after < 90)
+                capture("39_widget_settings_dark_after_tap")
+                tapOnScreen("Large")
+                Thread.sleep(1200)
+                settingsCheck(
+                    "the ToDo widget's text size is saved without a Save button",
+                    WidgetSettingsManager.load(context, id).fontSize == WidgetSettings.FontSize.LARGE
+                )
+                // The newest change right before leaving is kept too.
+                tapOnScreen("Small")
+                device.pressBack()
+                Thread.sleep(1500)
+                settingsCheck(
+                    "a change right before Back is saved",
+                    WidgetSettingsManager.load(context, id).fontSize == WidgetSettings.FontSize.SMALL
+                )
+            }
+            safely("39_app_follows") {
+                val open = Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                AppPreferencesManager.saveThemeMode(context, ThemeMode.DARK)
+                withActivity(open) { activity ->
+                    settle()
+                    val dark = screenBrightness()
+                    // Another screen of the app on top, as from the app's settings, and back.
+                    activity.startActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE, SettingsPageId.PEOPLE_LOOK))
+                    settle()
+                    tapOnScreen("Light")
+                    Thread.sleep(1000)
+                    capture("39_people_settings_light_after_tap")
+                    device.pressBack()
+                    settle()
+                    val light = screenBrightness()
+                    settingsCheck("the app follows a theme picked on a widget's page ($dark to $light)", dark < 90 && light > 150)
+                }
+            }
+        } finally {
+            AppPreferencesManager.saveThemeMode(context, ThemeMode.LIGHT)
+        }
+    }
+
+    /** How light the middle of the screen is on average, 0 to 255. */
+    private fun screenBrightness(): Int {
+        device.waitForIdle(1500)
+        val shot = instrumentation.uiAutomation.takeScreenshot() ?: error("no screenshot")
+        var sum = 0L
+        var count = 0
+        for (x in shot.width / 10 until shot.width step shot.width / 20) {
+            for (y in shot.height / 5 until shot.height * 4 / 5 step shot.height / 40) {
+                val pixel = shot.getPixel(x, y)
+                sum += (android.graphics.Color.red(pixel) + android.graphics.Color.green(pixel) + android.graphics.Color.blue(pixel)) / 3
+                count++
+            }
+        }
+        return (sum / count).toInt()
     }
 
     @Test
@@ -1175,7 +1264,7 @@ class ScreenshotTest {
         val found = onScreen("Voice button") && offScreen("Lists to Show")
         capture("37_widget_settings_search_dark")
         // A widget's own screen searches only that widget.
-        typeSearch("theme")
+        typeSearch("language")
         val onlyOwn = look(By.textContains("No setting matches"), 4000) != null
         typeSearch("voice")
         tapOnScreen("Voice button")
@@ -1190,19 +1279,20 @@ class ScreenshotTest {
     @Test
     fun t38_feedSettingsPages() = safely("38_money_settings_look") {
         AppPreferencesManager.saveThemeMode(context, ThemeMode.LIGHT)
+        // Just set up, nothing read yet.
+        FeedKind.entries.forEach { FeedStore(context).disconnect(it) }
         FeedStore(context).save(FeedKind.MONEY, "https://money.example.com", "test")
         withActivity(FeedSettingsActivity.intent(context, FeedKind.MONEY).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)) {
             settle()
             val first = onScreen("Save and check") && onScreen("Money widget") && offScreen("Hide amounts")
-            tapOnScreen("Look")
-            settle()
+            lookPageCheck("the Money widget", listOf("Content", "Look", "Actions", "Connection"))
             capture("38_money_settings_look")
-            settingsCheck("Money's settings open on Connection and have a Look page", first && onScreen("Hide amounts") && offScreen("Save and check"))
+            settingsCheck("Money's settings open on Connection until it has data", first && onScreen("Hide amounts") && offScreen("Save and check"))
             tapOnScreen("Large")
             Thread.sleep(600)
             settingsCheck("Money's text size is saved", FeedStore(context).moneyLook.textSize == FeedTextSize.LARGE)
 
-            tapOnScreen("Views")
+            tapOnScreen("Content")
             settle()
             val views = onScreen("Tabs on the widget") && onScreen("First tab") && onScreen("Net worth")
             repeat(3) {
@@ -1210,20 +1300,25 @@ class ScreenshotTest {
                 device.waitForIdle(1500)
                 Thread.sleep(700)
             }
-            capture("38_money_settings_views")
+            capture("38_money_settings_content")
             settingsCheck(
-                "Money's Views page reorders the tabs",
+                "Money's Content page reorders the tabs",
                 views && FeedStore(context).moneyLook.fullOrder.first() == MoneyPart.CARDS
             )
 
-            // The chip named Home, not the tab of that name in the list below it.
-            tapOnScreen("Home")
-            settle()
-            val home = onScreen("Sections on Home") && onScreen("Coming up") && onScreen("Check buttons")
+            scrollToText("Coming up")
+            val home = onScreen("Sections on Home") && onScreen("Checks")
             tapOnScreen("Checks")
             Thread.sleep(600)
             capture("38_money_settings_home")
-            settingsCheck("Money's Home page switches a section off", home && !FeedStore(context).moneyLook.checks)
+            settingsCheck("Money's Content page switches a section of Home off", home && !FeedStore(context).moneyLook.checks)
+
+            tapOnScreen("Actions")
+            settle()
+            tapOnScreen("Check buttons")
+            Thread.sleep(600)
+            capture("38_money_settings_actions")
+            settingsCheck("Money's Actions page switches the check buttons off", !FeedStore(context).moneyLook.checkButtons)
         }
         FeedStore(context).moneyLook = MoneyLook()
         // The way a search result opens it: on the page, with the setting marked.
@@ -1239,6 +1334,8 @@ class ScreenshotTest {
         withActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)) {
             settle()
             val first = onScreen("Save and check") && onScreen("People widget")
+            lookPageCheck("the People widget", listOf("Content", "Look", "Connection"))
+            capture("38_people_settings_look")
             tapOnScreen("Content")
             settle()
             val content = onScreen("Lines on each person") && onScreen("People shown") && offScreen("Save and check")
@@ -1246,11 +1343,14 @@ class ScreenshotTest {
             Thread.sleep(600)
             capture("38_people_settings_content")
             settingsCheck("People's Content page switches a kind of line off", first && content && !FeedStore(context).peopleLook.know)
-            tapOnScreen("Look")
-            settle()
-            settingsCheck("People's Look page", onScreen("Font Size") && onScreen("Background Opacity"))
         }
         FeedStore(context).peopleLook = PeopleLook()
+        // With data it opens on Content, as the ToDo widget does.
+        FeedStore(context).saveAnswer(FeedKind.PEOPLE, samplePeople(5))
+        withActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)) {
+            settle()
+            settingsCheck("a connected widget's settings open on Content", onScreen("Lines on each person") && offScreen("Save and check"))
+        }
     }
 
     @Test

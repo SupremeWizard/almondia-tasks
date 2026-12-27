@@ -3,17 +3,13 @@ package com.baer.hado.ui.settings
 import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.baer.hado.R
@@ -45,17 +41,12 @@ val SettingsPageId.icon: ImageVector
         SettingsPageId.APP_NOTIFICATIONS -> Icons.Outlined.Notifications
         SettingsPageId.APP_SERVERS -> Icons.Outlined.Dns
         SettingsPageId.APP_ABOUT -> Icons.Outlined.Info
-        SettingsPageId.TODO_LISTS -> Icons.AutoMirrored.Outlined.List
-        SettingsPageId.TODO_LOOK -> Icons.Outlined.Palette
-        SettingsPageId.TODO_FILTERS -> Icons.Outlined.FilterList
-        SettingsPageId.TODO_ACTIONS -> Icons.Outlined.TouchApp
-        SettingsPageId.PEOPLE_CONNECTION -> Icons.Outlined.Link
-        SettingsPageId.PEOPLE_CONTENT -> Icons.AutoMirrored.Outlined.ViewList
-        SettingsPageId.PEOPLE_LOOK -> Icons.Outlined.Palette
-        SettingsPageId.MONEY_CONNECTION -> Icons.Outlined.Link
-        SettingsPageId.MONEY_VIEWS -> Icons.Outlined.Tab
-        SettingsPageId.MONEY_HOME -> Icons.Outlined.Home
-        SettingsPageId.MONEY_LOOK -> Icons.Outlined.Palette
+        SettingsPageId.TODO_CONTENT, SettingsPageId.PEOPLE_CONTENT, SettingsPageId.MONEY_CONTENT ->
+            Icons.AutoMirrored.Outlined.ViewList
+        SettingsPageId.TODO_LOOK, SettingsPageId.PEOPLE_LOOK, SettingsPageId.MONEY_LOOK -> Icons.Outlined.Palette
+        SettingsPageId.TODO_ACTIONS, SettingsPageId.MONEY_ACTIONS -> Icons.Outlined.TouchApp
+        SettingsPageId.TODO_CONNECTION, SettingsPageId.PEOPLE_CONNECTION, SettingsPageId.MONEY_CONNECTION ->
+            Icons.Outlined.Link
     }
 
 /** The chips of one area's pages. */

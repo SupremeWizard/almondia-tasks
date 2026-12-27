@@ -70,7 +70,7 @@ class SettingsIndexTest {
     fun `a widget's own screen searches only its own settings`() {
         val money = search("address", setOf(SettingsArea.MONEY))
         assertEquals(listOf(SettingsPageId.MONEY_CONNECTION), money.map { it.page })
-        assertTrue(search("theme", setOf(SettingsArea.TODO)).isEmpty())
+        assertTrue(search("language", setOf(SettingsArea.TODO)).isEmpty())
         // The same word across both feed widgets finds People's and Money's.
         assertEquals(
             setOf(SettingsPageId.PEOPLE_CONNECTION, SettingsPageId.MONEY_CONNECTION),
@@ -107,13 +107,25 @@ class SettingsIndexTest {
         assertEquals(SettingsPageId.TODO_LOOK, SettingsPageId.named("TODO_LOOK"))
         assertEquals(null, SettingsPageId.named("NOPE"))
         assertEquals(null, SettingsPageId.named(null))
-        assertEquals(
-            listOf(SettingsPageId.MONEY_CONNECTION, SettingsPageId.MONEY_VIEWS, SettingsPageId.MONEY_HOME, SettingsPageId.MONEY_LOOK),
-            SettingsPageId.of(SettingsArea.MONEY)
+    }
+
+    @Test
+    fun `the three widgets have the same pages in the same order`() {
+        val order = listOf(
+            R.string.settings_page_content, R.string.settings_page_look,
+            R.string.settings_page_actions, R.string.feed_connection
         )
-        assertEquals(
-            listOf(SettingsPageId.PEOPLE_CONNECTION, SettingsPageId.PEOPLE_CONTENT, SettingsPageId.PEOPLE_LOOK),
-            SettingsPageId.of(SettingsArea.PEOPLE)
-        )
+        assertEquals(order, SettingsPageId.of(SettingsArea.TODO).map { it.title })
+        assertEquals(order, SettingsPageId.of(SettingsArea.MONEY).map { it.title })
+        // People has nothing to put under Actions; the rest is the same.
+        assertEquals(order - R.string.settings_page_actions, SettingsPageId.of(SettingsArea.PEOPLE).map { it.title })
+    }
+
+    @Test
+    fun `every Look page starts with theme, text size and background`() {
+        val start = listOf(R.string.settings_a5_theme, R.string.section_font_size, R.string.section_bg_opacity)
+        for (page in listOf(SettingsPageId.TODO_LOOK, SettingsPageId.PEOPLE_LOOK, SettingsPageId.MONEY_LOOK)) {
+            assertEquals("$page", start, SettingsIndex.entries.filter { it.page == page }.map { it.title }.take(3))
+        }
     }
 }

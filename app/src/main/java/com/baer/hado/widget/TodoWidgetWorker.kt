@@ -62,7 +62,6 @@ class TodoWidgetWorker @AssistedInject constructor(
         for ((glanceId, appWidgetId) in targetWidgets) {
             val savedSettings = WidgetSettingsManager.load(context, appWidgetId)
             val accountId = if (isLocalMode) null else tokenManager.resolveWidgetAccountId(savedSettings.accountId)
-            val settings = savedSettings.copy(accountId = accountId)
             val allLists = when {
                 localLists != null -> localLists
                 // The widget's server was removed: show no lists instead of another server's data.
@@ -83,7 +82,9 @@ class TodoWidgetWorker @AssistedInject constructor(
 
             updateAppWidgetState(context, glanceId) { prefs ->
                 prefs[TodoWidgetKeys.ALL_LISTS_KEY] = gson.toJson(allLists)
-                prefs[TodoWidgetKeys.SETTINGS_JSON_KEY] = gson.toJson(settings)
+                // Read again: a setting changed while the lists were being read must not be drawn over.
+                prefs[TodoWidgetKeys.SETTINGS_JSON_KEY] =
+                    gson.toJson(WidgetSettingsManager.load(context, appWidgetId).copy(accountId = accountId))
                 prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] = appWidgetId.toString()
                 prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = localLists == null && accountId == null
                 prefs[TodoWidgetKeys.LAST_SYNC_KEY] = System.currentTimeMillis()

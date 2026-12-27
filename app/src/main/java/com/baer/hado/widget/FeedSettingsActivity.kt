@@ -61,7 +61,6 @@ import com.baer.hado.feed.FeedParser
 import com.baer.hado.feed.FeedStatus
 import com.baer.hado.feed.FeedStore
 import com.baer.hado.ui.components.LocalSettingsHighlight
-import com.baer.hado.ui.components.SettingsDivider
 import com.baer.hado.ui.components.SettingsGroup
 import com.baer.hado.ui.components.SettingsLogo
 import com.baer.hado.ui.components.SettingsPageChips
@@ -72,6 +71,7 @@ import com.baer.hado.ui.components.settingsHighlight
 import com.baer.hado.ui.settings.SettingsArea
 import com.baer.hado.ui.settings.SettingsNav
 import com.baer.hado.ui.settings.SettingsPageId
+import com.baer.hado.ui.settings.ThemeModeHost
 import com.baer.hado.ui.settings.logo
 import com.baer.hado.ui.settings.pageChips
 import com.baer.hado.ui.settings.searchSettings
@@ -98,7 +98,11 @@ class FeedSettingsActivity : ComponentActivity() {
         val area = kind.area
         val page = SettingsPageId.named(intent.getStringExtra(SettingsNav.EXTRA_PAGE))?.takeIf { it.area == area }
         val highlight = intent.getIntExtra(SettingsNav.EXTRA_HIGHLIGHT, 0).takeIf { it != 0 }
-        setContent { HadoTheme { FeedSettingsScreen(kind, page, highlight, onBack = { finish() }) } }
+        setContent {
+            ThemeModeHost {
+                HadoTheme { FeedSettingsScreen(kind, page, highlight, onBack = { finish() }) }
+            }
+        }
     }
 
     companion object {
@@ -124,6 +128,15 @@ internal val FeedKind.area: SettingsArea
 
 private val FeedKind.connectionPage: SettingsPageId
     get() = if (this == FeedKind.PEOPLE) SettingsPageId.PEOPLE_CONNECTION else SettingsPageId.MONEY_CONNECTION
+
+private val FeedKind.contentPage: SettingsPageId
+    get() = if (this == FeedKind.PEOPLE) SettingsPageId.PEOPLE_CONTENT else SettingsPageId.MONEY_CONTENT
+
+/** The first page, as on the ToDo widget; a widget that has never read anything, or can't any more, opens where that is fixed. */
+private fun FeedStore.startPage(kind: FeedKind): SettingsPageId {
+    val connected = isSetUp(kind) && fetchedAt(kind) > 0 && status(kind) in setOf(FeedStatus.OK, FeedStatus.UNREACHABLE)
+    return if (connected) kind.contentPage else kind.connectionPage
+}
 
 @Composable
 internal fun feedName(kind: FeedKind): String =
@@ -160,7 +173,7 @@ private fun FeedSettingsScreen(kind: FeedKind, initialPage: SettingsPageId?, ini
     // Short pages with chips when the widget has more than one; search finds a setting on any of them.
     val area = kind.area
     val pages = remember { pageChips(context, area) }
-    var page by rememberSaveable { mutableStateOf(initialPage ?: kind.connectionPage) }
+    var page by rememberSaveable { mutableStateOf(initialPage ?: store.startPage(kind)) }
     var query by rememberSaveable { mutableStateOf("") }
     var highlight by remember {
         mutableStateOf(initialHighlight?.let { id -> runCatching { context.getString(id) }.getOrNull() })
@@ -187,6 +200,10 @@ private fun FeedSettingsScreen(kind: FeedKind, initialPage: SettingsPageId?, ini
         store.moneyLook = look
         if (firstTabChanged) FeedWidgets.resetMoneyTabs(context) else FeedWidgets.requestRedraw(context, FeedKind.MONEY)
     }
+
+    // Every page starts at its top.
+    val scrollState = rememberScrollState()
+    LaunchedEffect(page, query.isBlank()) { scrollState.scrollTo(0) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -232,7 +249,7 @@ private fun FeedSettingsScreen(kind: FeedKind, initialPage: SettingsPageId?, ini
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
@@ -245,6 +262,45 @@ private fun FeedSettingsScreen(kind: FeedKind, initialPage: SettingsPageId?, ini
                         query = ""
                     }
                 }
+            }
+            if (showing(SettingsPageId.PEOPLE_CONTENT)) {
+                PeopleContentPage(peopleLook) { savePeople(it) }
+            }
+            if (showing(SettingsPageId.PEOPLE_LOOK)) {
+                FeedDisplayGroup(
+                    textSize = peopleLook.textSize,
+                    background = peopleLook.background,
+                    onTextSize = { savePeople(peopleLook.copy(textSize = it)) },
+                    onBackground = { savePeople(peopleLook.copy(background = it)) }
+                )
+            }
+            if (showing(SettingsPageId.MONEY_CONTENT)) {
+                MoneyTabsGroups(moneyLook, keptByMoney) { look, firstTabChanged -> saveMoney(look, firstTabChanged) }
+                MoneyHomeGroup(moneyLook) { saveMoney(it) }
+            }
+            if (showing(SettingsPageId.MONEY_LOOK)) {
+                FeedDisplayGroup(
+                    textSize = moneyLook.textSize,
+                    background = moneyLook.background,
+                    onTextSize = { saveMoney(moneyLook.copy(textSize = it)) },
+                    onBackground = { saveMoney(moneyLook.copy(background = it)) }
+                )
+                SettingsGroup(title = stringResource(R.string.settings_group_privacy)) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.money_hide_amounts),
+                        summary = stringResource(R.string.money_hide_amounts_desc),
+                        icon = Icons.Outlined.VisibilityOff,
+                        checked = hide,
+                        onCheckedChange = {
+                            hide = it
+                            store.hideAmounts = it
+                            FeedWidgets.requestRedraw(context, FeedKind.MONEY)
+                        }
+                    )
+                }
+            }
+            if (showing(SettingsPageId.MONEY_ACTIONS)) {
+                MoneyActionsPage(moneyLook) { saveMoney(it) }
             }
             if (showing(kind.connectionPage)) {
             SettingsGroup(title = stringResource(R.string.feed_connection)) {
@@ -317,47 +373,6 @@ private fun FeedSettingsScreen(kind: FeedKind, initialPage: SettingsPageId?, ini
                     }
                 }
             }
-            }
-            if (kind == FeedKind.PEOPLE && showing(SettingsPageId.PEOPLE_CONTENT)) {
-                PeopleContentPage(peopleLook) { savePeople(it) }
-            }
-            if (kind == FeedKind.PEOPLE && showing(SettingsPageId.PEOPLE_LOOK)) {
-                SettingsGroup(title = stringResource(R.string.feed_display)) {
-                    FeedLookRows(
-                        textSize = peopleLook.textSize,
-                        background = peopleLook.background,
-                        onTextSize = { savePeople(peopleLook.copy(textSize = it)) },
-                        onBackground = { if (it != peopleLook.background) savePeople(peopleLook.copy(background = it)) }
-                    )
-                }
-            }
-            if (kind == FeedKind.MONEY && showing(SettingsPageId.MONEY_VIEWS)) {
-                MoneyViewsPage(moneyLook, keptByMoney) { look, firstTabChanged -> saveMoney(look, firstTabChanged) }
-            }
-            if (kind == FeedKind.MONEY && showing(SettingsPageId.MONEY_HOME)) {
-                MoneyHomePage(moneyLook) { saveMoney(it) }
-            }
-            if (kind == FeedKind.MONEY && showing(SettingsPageId.MONEY_LOOK)) {
-                SettingsGroup(title = stringResource(R.string.feed_display)) {
-                    FeedLookRows(
-                        textSize = moneyLook.textSize,
-                        background = moneyLook.background,
-                        onTextSize = { saveMoney(moneyLook.copy(textSize = it)) },
-                        onBackground = { if (it != moneyLook.background) saveMoney(moneyLook.copy(background = it)) }
-                    )
-                    SettingsDivider()
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.money_hide_amounts),
-                        summary = stringResource(R.string.money_hide_amounts_desc),
-                        icon = Icons.Outlined.VisibilityOff,
-                        checked = hide,
-                        onCheckedChange = {
-                            hide = it
-                            store.hideAmounts = it
-                            FeedWidgets.requestRedraw(context, FeedKind.MONEY)
-                        }
-                    )
-                }
             }
         }
         }

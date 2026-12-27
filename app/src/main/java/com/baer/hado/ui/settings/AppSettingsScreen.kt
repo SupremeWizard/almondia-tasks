@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Info
@@ -67,7 +66,6 @@ import com.baer.hado.R
 import com.baer.hado.data.local.AddItemPosition
 import com.baer.hado.data.local.AppPreferencesManager
 import com.baer.hado.data.local.LocalTodoStore
-import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.SimpleState
 import com.baer.hado.feed.FeedKind
@@ -87,14 +85,12 @@ import com.baer.hado.ui.components.SettingsSearchResults
 import com.baer.hado.ui.components.SettingsSwitchRow
 import com.baer.hado.ui.components.SingleChoiceDialog
 import com.baer.hado.ui.components.settingsListItemColors
-import com.baer.hado.ui.theme.LocalThemeMode
 import com.baer.hado.widget.FeedSettingsActivity
 import com.baer.hado.widget.ListIconHaSyncManager
 import com.baer.hado.widget.ListIconManager
 import com.baer.hado.widget.ListIconPickerDialog
 import com.baer.hado.widget.ListIconPreview
 import com.baer.hado.widget.TodoWidgetReceiver
-import com.baer.hado.widget.TodoWidgetRefresher
 import com.baer.hado.widget.TodoWidgetWorker
 import com.baer.hado.widget.WidgetHttpClient
 import com.baer.hado.widget.WidgetSettingsActivity
@@ -144,18 +140,6 @@ private val appLanguageOptions = listOf(
     AppLanguageOption(tag = "zh-CN", locale = Locale.SIMPLIFIED_CHINESE)
 )
 
-/** Theme choices in the order the Theme dialog lists them. */
-private val themeModeOptions = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
-
-@Composable
-private fun themeModeLabel(mode: ThemeMode): String = stringResource(
-    when (mode) {
-        ThemeMode.DARK -> R.string.settings_a5_theme_dark
-        ThemeMode.LIGHT -> R.string.settings_a5_theme_light
-        ThemeMode.SYSTEM -> R.string.settings_a5_theme_system
-    }
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppSettingsScreen(
@@ -177,13 +161,6 @@ fun AppSettingsScreen(
     }
     var notificationPermissionDenied by remember { mutableStateOf(false) }
     var showNotificationListsDialog by remember { mutableStateOf(false) }
-
-    // Theme: saved here, applied to the running app through LocalThemeModeSetter, and redrawn on widgets.
-    val providedThemeMode = LocalThemeMode.current
-    val setAppThemeMode = LocalThemeModeSetter.current
-    var themeMode by remember {
-        mutableStateOf(providedThemeMode ?: AppPreferencesManager.loadThemeMode(context))
-    }
 
     var addPosition by remember { mutableStateOf(AppPreferencesManager.loadAddItemPosition(context)) }
     var checkboxOnly by remember { mutableStateOf(AppPreferencesManager.loadCheckboxOnly(context)) }
@@ -404,19 +381,7 @@ fun AppSettingsScreen(
             if (section == SettingsPageId.APP_APPEARANCE) {
             // --- Appearance --- (the page's title already says so)
             SettingsGroup(title = null) {
-                SettingsChoiceRow(
-                    title = stringResource(R.string.settings_a5_theme),
-                    icon = Icons.Outlined.DarkMode,
-                    options = themeModeOptions,
-                    selected = themeMode,
-                    optionLabel = { themeModeLabel(it) },
-                    onSelected = { mode ->
-                        themeMode = mode
-                        AppPreferencesManager.saveThemeMode(context, mode)
-                        setAppThemeMode(mode)
-                        TodoWidgetRefresher.requestRefreshAll(context)
-                    }
-                )
+                ThemeRow()
 
                 SettingsDivider()
 

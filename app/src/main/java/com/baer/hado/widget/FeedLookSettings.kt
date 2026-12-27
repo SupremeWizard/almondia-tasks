@@ -69,6 +69,8 @@ import com.baer.hado.ui.components.SettingsSliderRow
 import com.baer.hado.ui.components.SettingsSwitchRow
 import com.baer.hado.ui.components.settingsHighlight
 import com.baer.hado.ui.components.settingsListItemColors
+import com.baer.hado.ui.settings.ThemeRow
+import kotlin.math.roundToInt
 
 /*
  * The People and Money widgets' own settings pages: what each shows, in what order, and how it looks. Every row
@@ -141,42 +143,67 @@ internal fun PeopleContentPage(look: PeopleLook, onChange: (PeopleLook) -> Unit)
     }
 }
 
-/** Text size and how solid the backdrop is: the same two rows for People and Money. */
+/** What every widget's Look page starts with: the theme, the text size, and how solid the backdrop is. */
 @Composable
-internal fun FeedLookRows(
+internal fun <T> WidgetDisplayGroup(
+    textSizes: List<T>,
+    textSize: T,
+    textSizeLabel: @Composable (T) -> String,
+    onTextSize: (T) -> Unit,
+    background: Float,
+    onBackground: (Float) -> Unit
+) {
+    SettingsGroup(title = stringResource(R.string.feed_display)) {
+        ThemeRow(summary = stringResource(R.string.settings_theme_everywhere))
+        SettingsDivider()
+        SettingsSegmentedRow(
+            title = stringResource(R.string.section_font_size),
+            icon = Icons.Outlined.FormatSize,
+            options = textSizes,
+            selected = textSize,
+            optionLabel = textSizeLabel,
+            onSelected = onTextSize
+        )
+        SettingsDivider()
+        SettingsSliderRow(
+            title = stringResource(R.string.section_bg_opacity),
+            icon = Icons.Outlined.Opacity,
+            value = background,
+            // In tenths, so a drag saves and redraws a few times, not hundreds.
+            onValueChange = { value ->
+                val tenths = (value * 10).roundToInt() / 10f
+                if (tenths != background) onBackground(tenths)
+            },
+            valueRange = 0.0f..1.0f,
+            steps = 9,
+            valueText = "${(background * 100).roundToInt()}%"
+        )
+    }
+}
+
+/** The Look group of People and Money. */
+@Composable
+internal fun FeedDisplayGroup(
     textSize: FeedTextSize,
     background: Float,
     onTextSize: (FeedTextSize) -> Unit,
     onBackground: (Float) -> Unit
-) {
-    SettingsSegmentedRow(
-        title = stringResource(R.string.section_font_size),
-        icon = Icons.Outlined.FormatSize,
-        options = FeedTextSize.entries.toList(),
-        selected = textSize,
-        optionLabel = {
-            stringResource(
-                when (it) {
-                    FeedTextSize.SMALL -> R.string.font_small
-                    FeedTextSize.MEDIUM -> R.string.font_medium
-                    FeedTextSize.LARGE -> R.string.font_large
-                }
-            )
-        },
-        onSelected = onTextSize
-    )
-    SettingsDivider()
-    SettingsSliderRow(
-        title = stringResource(R.string.section_bg_opacity),
-        icon = Icons.Outlined.Opacity,
-        value = background,
-        // In tenths, so a drag saves and redraws a few times, not hundreds.
-        onValueChange = { onBackground((it * 10).toInt() / 10f) },
-        valueRange = 0.0f..1.0f,
-        steps = 9,
-        valueText = "${(background * 100).toInt()}%"
-    )
-}
+) = WidgetDisplayGroup(
+    textSizes = FeedTextSize.entries,
+    textSize = textSize,
+    textSizeLabel = {
+        stringResource(
+            when (it) {
+                FeedTextSize.SMALL -> R.string.font_small
+                FeedTextSize.MEDIUM -> R.string.font_medium
+                FeedTextSize.LARGE -> R.string.font_large
+            }
+        )
+    },
+    onTextSize = onTextSize,
+    background = background,
+    onBackground = onBackground
+)
 
 internal val MoneyPart.tabIcon: ImageVector
     get() = when (this) {
@@ -200,7 +227,7 @@ internal val MoneyPart.tabName: Int
  * first tab changed, so the widgets should go back to it.
  */
 @Composable
-internal fun MoneyViewsPage(look: MoneyLook, keptByMoney: Set<MoneyPart>, onChange: (MoneyLook, Boolean) -> Unit) {
+internal fun MoneyTabsGroups(look: MoneyLook, keptByMoney: Set<MoneyPart>, onChange: (MoneyLook, Boolean) -> Unit) {
     val listed = look.fullOrder.filter { it !in keptByMoney }
     val on = listed.filter { it !in look.off }
     // The order is changed among the tabs listed here; the ones Money keeps back trail behind, unseen.
@@ -266,9 +293,9 @@ internal fun MoneyViewsPage(look: MoneyLook, keptByMoney: Set<MoneyPart>, onChan
     }
 }
 
-/** Money: the sections of the Home view, how far ahead Coming up looks, and the two check buttons. */
+/** Money: the sections of the Home view, and how far ahead Coming up looks. */
 @Composable
-internal fun MoneyHomePage(look: MoneyLook, onChange: (MoneyLook) -> Unit) {
+internal fun MoneyHomeGroup(look: MoneyLook, onChange: (MoneyLook) -> Unit) {
     SettingsGroup(title = stringResource(R.string.money_set_sections)) {
         SettingsSwitchRow(
             title = stringResource(R.string.money_home_transfers),
@@ -297,8 +324,7 @@ internal fun MoneyHomePage(look: MoneyLook, onChange: (MoneyLook) -> Unit) {
             checked = look.coming,
             onCheckedChange = { onChange(look.copy(coming = it)) }
         )
-    }
-    SettingsGroup(title = stringResource(R.string.money_set_more)) {
+        SettingsDivider()
         SettingsChoiceRow(
             title = stringResource(R.string.money_set_days),
             icon = Icons.Outlined.DateRange,
@@ -310,7 +336,13 @@ internal fun MoneyHomePage(look: MoneyLook, onChange: (MoneyLook) -> Unit) {
             onSelected = { onChange(look.copy(comingDays = it)) },
             enabled = look.coming
         )
-        SettingsDivider()
+    }
+}
+
+/** Money: the buttons under the checking account. */
+@Composable
+internal fun MoneyActionsPage(look: MoneyLook, onChange: (MoneyLook) -> Unit) {
+    SettingsGroup(title = stringResource(R.string.settings_group_buttons)) {
         SettingsSwitchRow(
             title = stringResource(R.string.money_set_check_buttons),
             summary = stringResource(R.string.money_set_check_buttons_desc),

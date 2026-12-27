@@ -2,9 +2,11 @@ package com.baer.hado.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,8 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Category
@@ -28,12 +29,10 @@ import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Height
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -83,58 +82,125 @@ import com.baer.hado.ui.components.settingsListItemColors
 import com.baer.hado.ui.settings.SettingsArea
 import com.baer.hado.ui.settings.SettingsNav
 import com.baer.hado.ui.settings.SettingsPageId
+import com.baer.hado.ui.settings.ThemeModeHost
 import com.baer.hado.ui.settings.pageChips
 import com.baer.hado.ui.settings.searchSettings
 import com.baer.hado.ui.theme.HadoTheme
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class WidgetSettingsActivity : ComponentActivity() {
+
+    private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+    /** What the widget has now; null for one being added, until its first save. */
+    private var saved: WidgetSettings? = null
+    /** Changed on the screen and not saved yet. */
+    private var pending: WidgetSettings? = null
+    private var saveSoon: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Default result = CANCELED (user backs out without saving)
-        setResult(Activity.RESULT_CANCELED)
-
-        val appWidgetId = intent?.extras?.getInt(
+        appWidgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            setResult(Activity.RESULT_CANCELED)
             finish()
             return
         }
+        // Every change is saved as it is made, so leaving this screen always keeps the widget.
+        setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+        if (WidgetSettingsManager.isConfigured(this, appWidgetId)) {
+            saved = WidgetSettingsManager.load(this, appWidgetId)
+        }
 
         setContent {
-            HadoTheme {
-                WidgetSettingsScreen(
-                    appWidgetId = appWidgetId,
-                    initialPage = SettingsPageId.named(intent?.getStringExtra(SettingsNav.EXTRA_PAGE))
-                        ?.takeIf { it.area == SettingsArea.TODO },
-                    initialHighlight = intent?.getIntExtra(SettingsNav.EXTRA_HIGHLIGHT, 0)?.takeIf { it != 0 },
-                    onSave = { settings ->
-                        lifecycleScope.launch {
-                            WidgetSettingsManager.save(this@WidgetSettingsActivity, appWidgetId, settings)
-                            TodoWidgetWorker.applySettingsImmediately(this@WidgetSettingsActivity, appWidgetId, settings)
-                            TodoWidgetWorker.enqueuePeriodic(this@WidgetSettingsActivity, appWidgetId, reschedule = true)
-                            TodoWidgetWorker.enqueueOneTime(this@WidgetSettingsActivity, appWidgetId)
-
-                            val resultIntent = Intent().putExtra(
-                                AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId
-                            )
-                            setResult(Activity.RESULT_OK, resultIntent)
+            ThemeModeHost {
+                HadoTheme {
+                    WidgetSettingsScreen(
+                        appWidgetId = appWidgetId,
+                        initialPage = SettingsPageId.named(intent?.getStringExtra(SettingsNav.EXTRA_PAGE))
+                            ?.takeIf { it.area == SettingsArea.TODO },
+                        initialHighlight = intent?.getIntExtra(SettingsNav.EXTRA_HIGHLIGHT, 0)?.takeIf { it != 0 },
+                        onChange = ::changed,
+                        onDone = { settings ->
+                            changed(settings)
+                            flush()
                             finish()
                         }
-                    },
-                    onCancel = { finish() }
-                )
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        flush()
+        super.onStop()
+    }
+
+    /** Saves [settings] once the person pauses: a drag or a typed title is one save, not dozens. */
+    private fun changed(settings: WidgetSettings) {
+        if (settings == (pending ?: saved)) return
+        pending = settings
+        saveSoon?.cancel()
+        saveSoon = lifecycleScope.launch {
+            delay(SAVE_AFTER_MS)
+            flush()
+        }
+    }
+
+    private fun flush() {
+        val settings = pending ?: return
+        pending = null
+        WidgetSettingsSaver.save(this, appWidgetId, saved, settings)
+        saved = settings
+    }
+
+    private companion object {
+        const val SAVE_AFTER_MS = 300L
+    }
+}
+
+/** Saves a ToDo widget's settings and redraws it. Outlives the settings screen, so leaving right away loses nothing. */
+private object WidgetSettingsSaver {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val turn = Mutex()
+
+    fun save(context: Context, appWidgetId: Int, before: WidgetSettings?, settings: WidgetSettings) {
+        val app = context.applicationContext
+        WidgetSettingsManager.save(app, appWidgetId, settings)
+        scope.launch {
+            turn.withLock {
+                try {
+                    // Read back: with several saves in a row, each redraw shows the newest.
+                    TodoWidgetWorker.applySettingsImmediately(app, appWidgetId, WidgetSettingsManager.load(app, appWidgetId))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("WidgetSettings", "Redraw after a settings change failed", e)
+                }
+            }
+            if (before == null || before.refreshIntervalMinutes != settings.refreshIntervalMinutes) {
+                TodoWidgetWorker.enqueuePeriodic(app, appWidgetId, reschedule = true)
+            }
+            // The widget keeps every list of its server, so only another server needs a new read.
+            if (before == null || before.accountId != settings.accountId) {
+                TodoWidgetWorker.enqueueOneTime(app, appWidgetId)
             }
         }
     }
@@ -178,8 +244,8 @@ private fun WidgetSettingsScreen(
     appWidgetId: Int,
     initialPage: SettingsPageId?,
     initialHighlight: Int?,
-    onSave: (WidgetSettings) -> Unit,
-    onCancel: () -> Unit
+    onChange: (WidgetSettings) -> Unit,
+    onDone: (WidgetSettings) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -257,7 +323,7 @@ private fun WidgetSettingsScreen(
     )
 
     // The settings are split into short pages; search finds a setting on any of them.
-    var page by rememberSaveable { mutableStateOf(initialPage ?: SettingsPageId.TODO_LISTS) }
+    var page by rememberSaveable { mutableStateOf(initialPage ?: SettingsPageId.TODO_CONTENT) }
     var query by rememberSaveable { mutableStateOf("") }
     var highlight by remember {
         mutableStateOf(initialHighlight?.let { id -> runCatching { context.getString(id) }.getOrNull() })
@@ -271,8 +337,8 @@ private fun WidgetSettingsScreen(
     val pages = remember { pageChips(context, SettingsArea.TODO) }
     fun showing(wanted: SettingsPageId) = query.isBlank() && page == wanted
 
-    // Back gesture/button saves settings instead of discarding; with a search open it closes the search first.
-    BackHandler { if (query.isNotEmpty()) query = "" else onSave(currentSettings()) }
+    // With a search open, Back closes the search first.
+    BackHandler { if (query.isNotEmpty()) query = "" else onDone(currentSettings()) }
 
     // Available lists, fetched from HA (entityId, friendlyName, haIcon)
     var availableLists by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
@@ -303,6 +369,11 @@ private fun WidgetSettingsScreen(
         isLoading = false
     }
 
+    // Saved as it changes, as on the People and Money widgets. A new widget waits for its first choice of lists.
+    val current = currentSettings()
+    val ready = !(isNewWidget && isLoading)
+    LaunchedEffect(current, ready) { if (ready) onChange(current) }
+
     val scrollState = rememberScrollState()
     LaunchedEffect(page, query.isBlank()) { scrollState.scrollTo(0) }
 
@@ -319,13 +390,8 @@ private fun WidgetSettingsScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_cancel))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { onSave(currentSettings()) }) {
-                        Icon(Icons.Default.Check, contentDescription = stringResource(R.string.cd_save))
+                    IconButton(onClick = { onDone(currentSettings()) }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -372,27 +438,7 @@ private fun WidgetSettingsScreen(
                 }
             }
 
-            if (showing(SettingsPageId.TODO_LISTS)) {
-            // --- Server ---
-            if (servers.size > 1) {
-                SettingsGroup(title = stringResource(R.string.section_server)) {
-                    servers.forEach { (id, name) ->
-                        SettingsRadioRow(
-                            title = name,
-                            selected = id == accountId,
-                            onClick = {
-                                if (id != accountId) {
-                                    // List ids belong to one server, so the selection starts empty.
-                                    selectedListIds = emptySet()
-                                    listOrder = emptyList()
-                                    accountId = id
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
+            if (showing(SettingsPageId.TODO_CONTENT)) {
             // --- Lists selection ---
             SettingsGroup(title = stringResource(R.string.section_lists_to_show)) {
                 if (isLoading) {
@@ -541,144 +587,6 @@ private fun WidgetSettingsScreen(
                 }
             }
 
-            }
-
-            if (showing(SettingsPageId.TODO_LOOK)) {
-            // --- Layout and size ---
-            SettingsGroup(title = stringResource(R.string.section_widget_layout)) {
-                SettingsSegmentedRow(
-                    title = stringResource(R.string.settings_a5_layout),
-                    icon = Icons.Outlined.ViewAgenda,
-                    options = WidgetSettings.Layout.entries.toList(),
-                    selected = layout,
-                    optionLabel = { stringResource(it.labelResId) },
-                    onSelected = { layout = it }
-                )
-
-                SettingsDivider()
-
-                SettingsSegmentedRow(
-                    title = stringResource(R.string.section_font_size),
-                    icon = Icons.Outlined.FormatSize,
-                    options = WidgetSettings.FontSize.entries.toList(),
-                    selected = fontSize,
-                    optionLabel = { stringResource(it.labelResId) },
-                    onSelected = { fontSize = it }
-                )
-
-                SettingsDivider()
-
-                SettingsSegmentedRow(
-                    title = stringResource(R.string.section_item_height),
-                    icon = Icons.Outlined.Height,
-                    options = WidgetSettings.ItemHeight.entries.toList(),
-                    selected = itemHeight,
-                    optionLabel = { stringResource(it.labelResId) },
-                    onSelected = { itemHeight = it }
-                )
-
-                SettingsDivider()
-
-                SettingsSliderRow(
-                    title = stringResource(R.string.section_bg_opacity),
-                    icon = Icons.Outlined.Opacity,
-                    value = backgroundOpacity,
-                    onValueChange = { backgroundOpacity = it },
-                    valueRange = 0.0f..1.0f,
-                    steps = 9,
-                    valueText = "${(backgroundOpacity * 100).toInt()}%"
-                )
-
-                SettingsDivider()
-
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_compact_mode),
-                    summary = stringResource(R.string.settings_compact_desc),
-                    icon = Icons.Outlined.Compress,
-                    checked = compactMode,
-                    onCheckedChange = { compactMode = it }
-                )
-            }
-
-            // --- Order of an item row's elements ---
-            RowOrderGroup(order = rowOrder, onOrderChange = { rowOrder = it })
-
-            // --- Content ---
-            SettingsGroup(title = stringResource(R.string.settings_a5_group_content)) {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_show_title),
-                    summary = stringResource(R.string.settings_show_title_desc),
-                    icon = Icons.Outlined.Title,
-                    checked = showTitle,
-                    onCheckedChange = { showTitle = it }
-                )
-
-                OutlinedTextField(
-                    value = customTitle,
-                    onValueChange = { customTitle = it },
-                    label = { Text(stringResource(R.string.settings_widget_title)) },
-                    placeholder = { Text(stringResource(R.string.widget_default_title)) },
-                    singleLine = true,
-                    enabled = showTitle,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 56.dp, end = 16.dp, bottom = 12.dp)
-                )
-
-                SettingsDivider()
-
-                SettingsSwitchRow(
-                    title = stringResource(R.string.section_list_icons),
-                    summary = stringResource(R.string.settings_a5_show_list_icons_desc),
-                    icon = Icons.Outlined.Category,
-                    checked = showListIcons,
-                    onCheckedChange = { showListIcons = it }
-                )
-
-                SettingsDivider()
-
-                // Only takes effect when exactly one list is shown.
-                val shownListCount = if (selectedListIds.isEmpty()) {
-                    availableLists.size
-                } else {
-                    availableLists.count { it.first in selectedListIds }
-                }
-                val hideNameEnabled = shownListCount == 1
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_hide_single_list_name),
-                    summary = stringResource(
-                        if (hideNameEnabled) R.string.settings_hide_single_list_name_desc
-                        else R.string.settings_hide_single_list_name_disabled
-                    ),
-                    icon = Icons.Outlined.VisibilityOff,
-                    checked = hideSingleListName,
-                    onCheckedChange = { hideSingleListName = it },
-                    enabled = hideNameEnabled
-                )
-
-                SettingsDivider()
-
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_show_completed),
-                    icon = Icons.Outlined.DoneAll,
-                    checked = showCompleted,
-                    onCheckedChange = { showCompleted = it }
-                )
-
-                SettingsDivider()
-
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_a5_show_description),
-                    summary = stringResource(R.string.settings_a5_show_description_desc),
-                    icon = Icons.Outlined.Description,
-                    checked = showDescription,
-                    onCheckedChange = { showDescription = it }
-                )
-            }
-
-            }
-
-            if (showing(SettingsPageId.TODO_FILTERS)) {
             // --- Filters ---
             SettingsGroup(title = stringResource(R.string.section_filters)) {
                 val assignedOptions = listOf(
@@ -739,6 +647,136 @@ private fun WidgetSettingsScreen(
                 }
             }
 
+            // --- Items ---
+            SettingsGroup(title = stringResource(R.string.settings_group_items)) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_show_completed),
+                    icon = Icons.Outlined.DoneAll,
+                    checked = showCompleted,
+                    onCheckedChange = { showCompleted = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_a5_show_description),
+                    summary = stringResource(R.string.settings_a5_show_description_desc),
+                    icon = Icons.Outlined.Description,
+                    checked = showDescription,
+                    onCheckedChange = { showDescription = it }
+                )
+            }
+
+            // --- List icons ---
+            if (availableLists.isNotEmpty()) {
+                ListIconsSection(
+                    availableLists = availableLists,
+                    selectedListIds = selectedListIds,
+                    accountId = accountId
+                )
+            }
+            }
+
+            if (showing(SettingsPageId.TODO_LOOK)) {
+            // --- Theme, text size, background: the same on all three widgets ---
+            WidgetDisplayGroup(
+                textSizes = WidgetSettings.FontSize.entries,
+                textSize = fontSize,
+                textSizeLabel = { stringResource(it.labelResId) },
+                onTextSize = { fontSize = it },
+                background = backgroundOpacity,
+                onBackground = { backgroundOpacity = it }
+            )
+
+            // --- Layout ---
+            SettingsGroup(title = stringResource(R.string.section_widget_layout)) {
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.settings_a5_layout),
+                    icon = Icons.Outlined.ViewAgenda,
+                    options = WidgetSettings.Layout.entries.toList(),
+                    selected = layout,
+                    optionLabel = { stringResource(it.labelResId) },
+                    onSelected = { layout = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.section_item_height),
+                    icon = Icons.Outlined.Height,
+                    options = WidgetSettings.ItemHeight.entries.toList(),
+                    selected = itemHeight,
+                    optionLabel = { stringResource(it.labelResId) },
+                    onSelected = { itemHeight = it }
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_compact_mode),
+                    summary = stringResource(R.string.settings_compact_desc),
+                    icon = Icons.Outlined.Compress,
+                    checked = compactMode,
+                    onCheckedChange = { compactMode = it }
+                )
+            }
+
+            // --- Title and list names ---
+            SettingsGroup(title = stringResource(R.string.settings_group_header)) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_show_title),
+                    summary = stringResource(R.string.settings_show_title_desc),
+                    icon = Icons.Outlined.Title,
+                    checked = showTitle,
+                    onCheckedChange = { showTitle = it }
+                )
+
+                OutlinedTextField(
+                    value = customTitle,
+                    onValueChange = { customTitle = it },
+                    label = { Text(stringResource(R.string.settings_widget_title)) },
+                    placeholder = { Text(stringResource(R.string.widget_default_title)) },
+                    singleLine = true,
+                    enabled = showTitle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 56.dp, end = 16.dp, bottom = 12.dp)
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.section_list_icons),
+                    summary = stringResource(R.string.settings_a5_show_list_icons_desc),
+                    icon = Icons.Outlined.Category,
+                    checked = showListIcons,
+                    onCheckedChange = { showListIcons = it }
+                )
+
+                SettingsDivider()
+
+                // Only takes effect when exactly one list is shown.
+                val shownListCount = if (selectedListIds.isEmpty()) {
+                    availableLists.size
+                } else {
+                    availableLists.count { it.first in selectedListIds }
+                }
+                val hideNameEnabled = shownListCount == 1
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_hide_single_list_name),
+                    summary = stringResource(
+                        if (hideNameEnabled) R.string.settings_hide_single_list_name_desc
+                        else R.string.settings_hide_single_list_name_disabled
+                    ),
+                    icon = Icons.Outlined.VisibilityOff,
+                    checked = hideSingleListName,
+                    onCheckedChange = { hideSingleListName = it },
+                    enabled = hideNameEnabled
+                )
+            }
+
+            // --- Order of an item row's elements ---
+            RowOrderGroup(order = rowOrder, onOrderChange = { rowOrder = it })
             }
 
             if (showing(SettingsPageId.TODO_ACTIONS)) {
@@ -806,17 +844,27 @@ private fun WidgetSettingsScreen(
                     onSelected = { quickAddType = it }
                 )
             }
-
             }
 
-            if (showing(SettingsPageId.TODO_LISTS)) {
-            // --- List icons ---
-            if (availableLists.isNotEmpty()) {
-                ListIconsSection(
-                    availableLists = availableLists,
-                    selectedListIds = selectedListIds,
-                    accountId = accountId
-                )
+            if (showing(SettingsPageId.TODO_CONNECTION)) {
+            // --- Server ---
+            if (servers.isNotEmpty()) {
+                SettingsGroup(title = stringResource(R.string.section_server)) {
+                    servers.forEach { (id, name) ->
+                        SettingsRadioRow(
+                            title = name,
+                            selected = id == accountId,
+                            onClick = {
+                                if (id != accountId) {
+                                    // List ids belong to one server, so the selection starts empty.
+                                    selectedListIds = emptySet()
+                                    listOrder = emptyList()
+                                    accountId = id
+                                }
+                            }
+                        )
+                    }
+                }
             }
 
             // --- Refresh interval ---
@@ -846,7 +894,6 @@ private fun WidgetSettingsScreen(
                     )
                 }
             }
-
             }
 
             Spacer(Modifier.height(24.dp))
@@ -880,6 +927,8 @@ private fun ListIconsSection(
         }
     }
     fun iconKey(entityId: String) = TokenManager.scopedKey(accountId, entityId)
+    // Icons are kept apart from the widget's settings, so a new one has to ask for the redraw itself.
+    LaunchedEffect(iconVersion) { if (iconVersion > 0) TodoWidgetRefresher.requestRefreshAll(context) }
 
     // Image picker launcher
     var pendingImageEntityId by remember { mutableStateOf<String?>(null) }

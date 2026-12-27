@@ -61,6 +61,7 @@ data class SettingsPage(val key: String, val title: String, val icon: ImageVecto
 
 /** One chip per page, in a row that scrolls sideways when the screen is narrow. */
 @OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsPageChips(
     pages: List<SettingsPage>,
@@ -76,7 +77,11 @@ fun SettingsPageChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         pages.forEach { page ->
+            // On a narrow screen the row is wider than the phone: the open page's chip scrolls into view.
+            val inView = remember { BringIntoViewRequester() }
+            LaunchedEffect(selected) { if (page.key == selected) inView.bringIntoView() }
             FilterChip(
+                modifier = Modifier.bringIntoViewRequester(inView),
                 selected = page.key == selected,
                 onClick = { onSelect(page.key) },
                 label = { Text(page.title) },

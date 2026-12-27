@@ -5,6 +5,20 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-27
+
+### Added
+- Light, Dark or System is back where the look of a widget is set: the first row of the Look page on all three widgets. It stays one choice for the app and all its widgets, and is still under Appearance in the app's settings
+
+### Changed
+- The three widgets' settings have the same pages in the same order: Content, Look, Actions, Connection (People has no actions). ToDo's Lists and Filters are now Content, its server and refresh interval are under Connection; Money's Views and Home are now Content, its check buttons are under Actions
+- Every Look page starts with the same three rows: theme, text size, background
+- The ToDo widget's settings save as they change, as People's and Money's do. The Save and Cancel buttons are gone
+- People and Money settings open on Content too, or on Connection when the widget has nothing to show yet or its token is refused
+
+### Fixed
+- A setting changed while the ToDo widget was reading its lists could be drawn over by the old one
+
 ## [1.10.2] - 2026-12-27
 
 ### Added
