@@ -60,8 +60,7 @@ import kotlinx.coroutines.delay
 data class SettingsPage(val key: String, val title: String, val icon: ImageVector)
 
 /** One chip per page, in a row that scrolls sideways when the screen is narrow. */
-@OptIn(ExperimentalMaterial3Api::class)
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SettingsPageChips(
     pages: List<SettingsPage>,
