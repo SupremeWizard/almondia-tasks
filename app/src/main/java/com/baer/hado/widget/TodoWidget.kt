@@ -420,13 +420,13 @@ class TodoWidget : GlanceAppWidget() {
                         .clickable(titleAction),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // ToDo's own logo, in its own colors.
                     Image(
-                        provider = ImageProvider(R.drawable.ic_widget_logo),
+                        provider = ImageProvider(R.drawable.ic_logo_todo),
                         contentDescription = null,
-                        modifier = GlanceModifier.size(if (compact) 22.dp else 28.dp),
-                        colorFilter = ColorFilter.tint(GlanceTheme.colors.primary)
+                        modifier = GlanceModifier.size(if (compact) 22.dp else 28.dp)
                     )
-                    Spacer(GlanceModifier.width(2.dp))
+                    Spacer(GlanceModifier.width(8.dp))
                     Column {
                         Text(
                             text = settings.customTitle.ifBlank { context.getString(R.string.widget_default_title) },

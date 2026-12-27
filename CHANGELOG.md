@@ -5,6 +5,17 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-26
+
+### Changed
+- Settings are no longer one long list. The app's settings open on a home with a search box, the three widgets (ToDo, People, Money) and the app's own sections (Appearance, Lists and items, Notifications, Servers and account, About); each section is a short page of its own
+- The ToDo widget's settings are split into four pages with chips on top: Lists, Look, Filters, Actions. Every setting is still there. The People and Money widgets' settings use the same layout; Money has Connection and Look
+- The widgets show their own logos in place of the plain crest: the crest on midnight with a check (ToDo), people (People) or dollar (Money) badge. The same logos stand for the widgets in the settings
+
+### Added
+- Search in the settings: by a setting's name, its description, or other words for it ("text size" finds Font Size). A result shows where the setting lives, and a tap opens that page with the setting marked for a moment. The settings home searches everything; a widget's own screen searches that widget
+- The ToDo widget's settings can be opened from the app's settings; with several ToDo widgets on the home screen it asks which one
+
 ## [1.7.1] - 2026-12-26
 
 ### Added

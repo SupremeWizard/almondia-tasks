@@ -43,11 +43,11 @@ import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -66,19 +66,30 @@ import com.baer.hado.almondia.TaskType
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.SimpleState
+import com.baer.hado.ui.components.LocalSettingsHighlight
 import com.baer.hado.ui.components.SettingsCheckboxRow
 import com.baer.hado.ui.components.SettingsChoiceRow
 import com.baer.hado.ui.components.SettingsDivider
 import com.baer.hado.ui.components.SettingsGroup
+import com.baer.hado.ui.components.SettingsLogo
+import com.baer.hado.ui.components.SettingsPageChips
 import com.baer.hado.ui.components.SettingsRadioRow
+import com.baer.hado.ui.components.SettingsSearchField
+import com.baer.hado.ui.components.SettingsSearchResults
 import com.baer.hado.ui.components.SettingsSegmentedRow
 import com.baer.hado.ui.components.SettingsSliderRow
 import com.baer.hado.ui.components.SettingsSwitchRow
 import com.baer.hado.ui.components.settingsListItemColors
+import com.baer.hado.ui.settings.SettingsArea
+import com.baer.hado.ui.settings.SettingsNav
+import com.baer.hado.ui.settings.SettingsPageId
+import com.baer.hado.ui.settings.pageChips
+import com.baer.hado.ui.settings.searchSettings
 import com.baer.hado.ui.theme.HadoTheme
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -105,6 +116,9 @@ class WidgetSettingsActivity : ComponentActivity() {
             HadoTheme {
                 WidgetSettingsScreen(
                     appWidgetId = appWidgetId,
+                    initialPage = SettingsPageId.named(intent?.getStringExtra(SettingsNav.EXTRA_PAGE))
+                        ?.takeIf { it.area == SettingsArea.TODO },
+                    initialHighlight = intent?.getIntExtra(SettingsNav.EXTRA_HIGHLIGHT, 0)?.takeIf { it != 0 },
                     onSave = { settings ->
                         lifecycleScope.launch {
                             WidgetSettingsManager.save(this@WidgetSettingsActivity, appWidgetId, settings)
@@ -162,6 +176,8 @@ private fun taskPriorityLabel(priority: TaskPriority): String = stringResource(
 @Composable
 private fun WidgetSettingsScreen(
     appWidgetId: Int,
+    initialPage: SettingsPageId?,
+    initialHighlight: Int?,
     onSave: (WidgetSettings) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -240,8 +256,23 @@ private fun WidgetSettingsScreen(
         quickAddType = quickAddType
     )
 
-    // Back gesture/button saves settings instead of discarding
-    BackHandler { onSave(currentSettings()) }
+    // The settings are split into short pages; search finds a setting on any of them.
+    var page by rememberSaveable { mutableStateOf(initialPage ?: SettingsPageId.TODO_LISTS) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var highlight by remember {
+        mutableStateOf(initialHighlight?.let { id -> runCatching { context.getString(id) }.getOrNull() })
+    }
+    LaunchedEffect(highlight) {
+        if (highlight != null) {
+            delay(4500)
+            highlight = null
+        }
+    }
+    val pages = remember { pageChips(context, SettingsArea.TODO) }
+    fun showing(wanted: SettingsPageId) = query.isBlank() && page == wanted
+
+    // Back gesture/button saves settings instead of discarding; with a search open it closes the search first.
+    BackHandler { if (query.isNotEmpty()) query = "" else onSave(currentSettings()) }
 
     // Available lists, fetched from HA (entityId, friendlyName, haIcon)
     var availableLists by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
@@ -272,16 +303,21 @@ private fun WidgetSettingsScreen(
         isLoading = false
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val scrollState = rememberScrollState()
+    LaunchedEffect(page, query.isBlank()) { scrollState.scrollTo(0) }
 
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.title_widget_settings)) },
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SettingsLogo(R.drawable.ic_logo_todo, sizeDp = 32)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.settings_area_todo))
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_cancel))
@@ -292,22 +328,51 @@ private fun WidgetSettingsScreen(
                         Icon(Icons.Default.Check, contentDescription = stringResource(R.string.cd_save))
                     }
                 },
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                ),
-                scrollBehavior = scrollBehavior
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(horizontal = 16.dp),
+                .imePadding()
+        ) {
+        SettingsSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        if (query.isBlank()) {
+            SettingsPageChips(
+                pages = pages,
+                selected = page.name,
+                onSelect = { key -> SettingsPageId.named(key)?.let { page = it } }
+            )
+        }
+        CompositionLocalProvider(LocalSettingsHighlight provides highlight) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp)
+                .padding(top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
+            if (query.isNotBlank()) {
+                val found = remember(query) { searchSettings(context, query, setOf(SettingsArea.TODO)) }
+                SettingsSearchResults(query = query, hits = found.map { it.hit }) { hit ->
+                    found.firstOrNull { it.hit.key == hit.key }?.entry?.let { entry ->
+                        page = entry.page
+                        highlight = context.getString(entry.title)
+                        query = ""
+                    }
+                }
+            }
+
+            if (showing(SettingsPageId.TODO_LISTS)) {
             // --- Server ---
             if (servers.size > 1) {
                 SettingsGroup(title = stringResource(R.string.section_server)) {
@@ -476,6 +541,9 @@ private fun WidgetSettingsScreen(
                 }
             }
 
+            }
+
+            if (showing(SettingsPageId.TODO_LOOK)) {
             // --- Layout and size ---
             SettingsGroup(title = stringResource(R.string.section_widget_layout)) {
                 SettingsSegmentedRow(
@@ -608,6 +676,9 @@ private fun WidgetSettingsScreen(
                 )
             }
 
+            }
+
+            if (showing(SettingsPageId.TODO_FILTERS)) {
             // --- Filters ---
             SettingsGroup(title = stringResource(R.string.section_filters)) {
                 val assignedOptions = listOf(
@@ -668,6 +739,9 @@ private fun WidgetSettingsScreen(
                 }
             }
 
+            }
+
+            if (showing(SettingsPageId.TODO_ACTIONS)) {
             // --- Interaction ---
             SettingsGroup(title = stringResource(R.string.section_interaction)) {
                 SettingsSegmentedRow(
@@ -733,6 +807,9 @@ private fun WidgetSettingsScreen(
                 )
             }
 
+            }
+
+            if (showing(SettingsPageId.TODO_LISTS)) {
             // --- List icons ---
             if (availableLists.isNotEmpty()) {
                 ListIconsSection(
@@ -770,7 +847,11 @@ private fun WidgetSettingsScreen(
                 }
             }
 
+            }
+
             Spacer(Modifier.height(24.dp))
+        }
+        }
         }
     }
 }

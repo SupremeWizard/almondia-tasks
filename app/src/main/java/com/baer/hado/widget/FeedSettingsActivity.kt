@@ -10,15 +10,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,12 +38,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,9 +59,22 @@ import com.baer.hado.feed.FeedAddress
 import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedStatus
 import com.baer.hado.feed.FeedStore
+import com.baer.hado.ui.components.LocalSettingsHighlight
 import com.baer.hado.ui.components.SettingsGroup
+import com.baer.hado.ui.components.SettingsLogo
+import com.baer.hado.ui.components.SettingsPageChips
+import com.baer.hado.ui.components.SettingsSearchField
+import com.baer.hado.ui.components.SettingsSearchResults
 import com.baer.hado.ui.components.SettingsSwitchRow
+import com.baer.hado.ui.components.settingsHighlight
+import com.baer.hado.ui.settings.SettingsArea
+import com.baer.hado.ui.settings.SettingsNav
+import com.baer.hado.ui.settings.SettingsPageId
+import com.baer.hado.ui.settings.logo
+import com.baer.hado.ui.settings.pageChips
+import com.baer.hado.ui.settings.searchSettings
 import com.baer.hado.ui.theme.HadoTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Address and token for the People or Money widget. Opened from the widget, its settings, or the app's settings. */
@@ -71,19 +93,35 @@ class FeedSettingsActivity : ComponentActivity() {
         }
         // Leaving without saving must not remove a widget that is being placed: it shows its own Set up button.
         if (placed) setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
-        setContent { HadoTheme { FeedSettingsScreen(kind, onBack = { finish() }) } }
+        val area = kind.area
+        val page = SettingsPageId.named(intent.getStringExtra(SettingsNav.EXTRA_PAGE))?.takeIf { it.area == area }
+        val highlight = intent.getIntExtra(SettingsNav.EXTRA_HIGHLIGHT, 0).takeIf { it != 0 }
+        setContent { HadoTheme { FeedSettingsScreen(kind, page, highlight, onBack = { finish() }) } }
     }
 
     companion object {
         private const val EXTRA_KIND = "feed_kind"
 
-        fun intent(context: Context, kind: FeedKind): Intent = Intent(context, FeedSettingsActivity::class.java)
-            // The action keeps the People and Money intents apart: extras alone don't.
-            .setAction("feed_settings_${kind.name}")
-            .putExtra(EXTRA_KIND, kind.name)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        /** [page] and [highlight] open one page with one setting marked, as a search result does. */
+        fun intent(context: Context, kind: FeedKind, page: SettingsPageId? = null, highlight: Int? = null): Intent =
+            Intent(context, FeedSettingsActivity::class.java)
+                // The action keeps the People and Money intents apart: extras alone don't.
+                .setAction("feed_settings_${kind.name}")
+                .putExtra(EXTRA_KIND, kind.name)
+                .apply {
+                    if (page != null) putExtra(SettingsNav.EXTRA_PAGE, page.name)
+                    if (highlight != null) putExtra(SettingsNav.EXTRA_HIGHLIGHT, highlight)
+                }
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
+
+/** Where the widget's settings live in the settings index. */
+internal val FeedKind.area: SettingsArea
+    get() = if (this == FeedKind.PEOPLE) SettingsArea.PEOPLE else SettingsArea.MONEY
+
+private val FeedKind.connectionPage: SettingsPageId
+    get() = if (this == FeedKind.PEOPLE) SettingsPageId.PEOPLE_CONNECTION else SettingsPageId.MONEY_CONNECTION
 
 @Composable
 internal fun feedName(kind: FeedKind): String =
@@ -103,7 +141,7 @@ internal fun feedStatusText(kind: FeedKind, status: FeedStatus): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
+private fun FeedSettingsScreen(kind: FeedKind, initialPage: SettingsPageId?, initialHighlight: Int?, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { FeedStore(context) }
@@ -117,11 +155,33 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
     var addressError by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf(if (store.isSetUp(kind) && store.fetchedAt(kind) > 0) store.status(kind) else null) }
 
+    // Short pages with chips when the widget has more than one; search finds a setting on any of them.
+    val area = kind.area
+    val pages = remember { pageChips(context, area) }
+    var page by rememberSaveable { mutableStateOf(initialPage ?: kind.connectionPage) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var highlight by remember {
+        mutableStateOf(initialHighlight?.let { id -> runCatching { context.getString(id) }.getOrNull() })
+    }
+    LaunchedEffect(highlight) {
+        if (highlight != null) {
+            delay(4500)
+            highlight = null
+        }
+    }
+    fun showing(wanted: SettingsPageId) = query.isBlank() && page == wanted
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.feed_settings_title, name)) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        area.logo?.let { SettingsLogo(it, sizeDp = 32) }
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.feed_settings_title, name))
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
@@ -136,10 +196,40 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
+        ) {
+        SettingsSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        if (query.isBlank() && pages.size > 1) {
+            SettingsPageChips(
+                pages = pages,
+                selected = page.name,
+                onSelect = { key -> SettingsPageId.named(key)?.let { page = it } }
+            )
+        }
+        CompositionLocalProvider(LocalSettingsHighlight provides highlight) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
+            if (query.isNotBlank()) {
+                val found = remember(query) { searchSettings(context, query, setOf(area)) }
+                SettingsSearchResults(query = query, hits = found.map { it.hit }) { hit ->
+                    found.firstOrNull { it.hit.key == hit.key }?.entry?.let { entry ->
+                        page = entry.page
+                        highlight = context.getString(entry.title)
+                        query = ""
+                    }
+                }
+            }
+            if (showing(kind.connectionPage)) {
             SettingsGroup(title = stringResource(R.string.feed_connection)) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -154,6 +244,7 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
                         value = address,
                         onValueChange = { address = it; addressError = false },
                         label = { Text(stringResource(R.string.feed_address)) },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
                         placeholder = { Text("https://${kind.host}.example.com") },
                         isError = addressError,
                         supportingText = if (addressError) {
@@ -161,16 +252,17 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
                         } else null,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.settingsHighlight(stringResource(R.string.feed_address)).fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = token,
                         onValueChange = { token = it },
                         label = { Text(stringResource(if (hasToken) R.string.feed_token_replace else R.string.feed_token)) },
+                        leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.settingsHighlight(stringResource(R.string.feed_token)).fillMaxWidth()
                     )
                     Button(
                         enabled = !busy && (hasToken || token.isNotBlank()),
@@ -208,7 +300,8 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
                     }
                 }
             }
-            if (kind == FeedKind.MONEY) {
+            }
+            if (kind == FeedKind.MONEY && showing(SettingsPageId.MONEY_LOOK)) {
                 SettingsGroup(title = stringResource(R.string.feed_display)) {
                     SettingsSwitchRow(
                         title = stringResource(R.string.money_hide_amounts),
@@ -223,6 +316,8 @@ private fun FeedSettingsScreen(kind: FeedKind, onBack: () -> Unit) {
                     )
                 }
             }
+        }
+        }
         }
     }
 }

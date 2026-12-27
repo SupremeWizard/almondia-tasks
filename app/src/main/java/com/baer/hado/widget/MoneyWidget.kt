@@ -114,7 +114,8 @@ class MoneyWidget : GlanceAppWidget() {
                 title = name,
                 line = if (feed != null) updatedLine(context, store, FeedKind.MONEY) else null,
                 open = if (store.isSetUp(FeedKind.MONEY)) openPage(address, "/")
-                else actionStartActivity(FeedSettingsActivity.intent(context, FeedKind.MONEY))
+                else actionStartActivity(FeedSettingsActivity.intent(context, FeedKind.MONEY)),
+                logo = R.drawable.ic_logo_money
             ) {
                 if (feed != null) {
                     FeedIconButton(

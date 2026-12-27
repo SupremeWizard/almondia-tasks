@@ -39,6 +39,8 @@ import com.baer.hado.feed.FeedKind
 import com.baer.hado.feed.FeedStatus
 import com.baer.hado.feed.FeedStore
 import com.baer.hado.ui.MainActivity
+import com.baer.hado.ui.settings.SettingsNav
+import com.baer.hado.ui.settings.SettingsPageId
 import com.baer.hado.widget.FeedSettingsActivity
 import com.baer.hado.widget.FeedWidgetKeys
 import com.baer.hado.widget.ItemEditorActivity
@@ -168,9 +170,10 @@ class ScreenshotTest {
         }
         val field = By.pkg(RELEASE_ID).clazz("android.widget.EditText")
         device.wait(Until.hasObject(field), 20_000)
-        device.findObjects(field)[0].text = "https://127.0.0.1:$port"
+        // The first field is the search box; address and token are the last two.
+        device.findObjects(field).let { it[it.size - 2] }.text = "https://127.0.0.1:$port"
         device.waitForIdle(2000)
-        device.findObjects(field)[1].text = SERVER_TOKEN
+        device.findObjects(field).last().text = SERVER_TOKEN
         device.waitForIdle(2000)
         device.findObject(By.pkg(RELEASE_ID).text("Save and check")).click()
         val connected = device.wait(Until.hasObject(By.pkg(RELEASE_ID).text("Connected")), 30_000) == true
@@ -316,6 +319,65 @@ class ScreenshotTest {
         scrollDown(1)
     }
 
+    // --- Settings home, section pages and search ---
+
+    private fun settingsCheck(label: String, ok: Boolean) {
+        Log.i(TAG, "settings $label: " + if (ok) "PASS" else "FAIL")
+    }
+
+    private fun onScreen(text: String, waitMs: Long = 5000): Boolean =
+        device.wait(Until.hasObject(By.text(text)), waitMs) == true
+
+    private fun tapOnScreen(text: String) {
+        (device.wait(Until.findObject(By.text(text)), 6000) ?: error("\"$text\" not found")).click()
+        device.waitForIdle(2000)
+        Thread.sleep(900)
+    }
+
+    /** Types into the first text field on screen, which on the settings screens is the search box. */
+    private fun typeSearch(text: String) {
+        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 8000)
+            ?: error("Search field not found")
+        field.text = text
+        device.waitForIdle(2000)
+        Thread.sleep(1200)
+    }
+
+    @Test
+    fun t08_settingsHomeAndSections() = mainActivityShot("08_settings_section_appearance", ThemeMode.LIGHT) {
+        openSettings()
+        val home = listOf("Widgets", "ToDo widget", "People widget", "Money widget", "Appearance", "Notifications")
+        settingsCheck("home lists the widgets and the app's sections", home.all { onScreen(it) } && !onScreen("Theme", 600))
+        tapOnScreen("Appearance")
+        settle()
+        settingsCheck(
+            "a section opens as a page of its own",
+            onScreen("Theme") && onScreen("App language") && !onScreen("Money widget", 600)
+        )
+    }
+
+    @Test
+    fun t09_settingsSearch() = mainActivityShot("09_settings_home_dark", ThemeMode.DARK) {
+        openSettings()
+        typeSearch("text size")
+        val found = onScreen("Font Size") && device.hasObject(By.textContains("ToDo widget")) && !onScreen("Appearance", 600)
+        capture("09_settings_search_results_dark")
+        settingsCheck("search finds a widget's setting by other words for it", found)
+        typeSearch("zebra crossing")
+        settingsCheck("search says when nothing matches", device.wait(Until.hasObject(By.textContains("No setting matches")), 4000) == true)
+        typeSearch("language")
+        tapOnScreen("App language")
+        Thread.sleep(700)
+        capture("09_settings_search_jump_dark")
+        settingsCheck(
+            "a search result opens its page",
+            onScreen("Theme") && onScreen("App language") && !onScreen("Widgets", 600)
+        )
+        device.pressBack()
+        settle()
+        settingsCheck("back returns to the settings home", onScreen("Widgets") && onScreen("Money widget"))
+    }
+
     // --- Item editor ---
 
     @Test
@@ -384,11 +446,11 @@ class ScreenshotTest {
 
     @Test
     fun t32_widgetSettingsRowOrderLight() =
-        widgetSettingsShot("32_widget_settings_row_order_light", ThemeMode.LIGHT, scrolls = 0, scrollToText = ROW_ORDER_RESET)
+        widgetSettingsShot("32_widget_settings_row_order_light", ThemeMode.LIGHT, scrolls = 0, scrollToText = ROW_ORDER_RESET, page = SettingsPageId.TODO_LOOK)
 
     @Test
     fun t33_widgetSettingsRowOrderDark() =
-        widgetSettingsShot("33_widget_settings_row_order_dark", ThemeMode.DARK, scrolls = 0, scrollToText = ROW_ORDER_RESET)
+        widgetSettingsShot("33_widget_settings_row_order_dark", ThemeMode.DARK, scrolls = 0, scrollToText = ROW_ORDER_RESET, page = SettingsPageId.TODO_LOOK)
 
     /**
      * End to end: move the checkbox to the end with the arrows, save with the check mark, then read the saved
@@ -404,6 +466,7 @@ class ScreenshotTest {
         val intent = Intent(context, WidgetSettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            .putExtra(SettingsNav.EXTRA_PAGE, SettingsPageId.TODO_LOOK.name)
         withActivity(intent) {
             settle()
             scrollToText(ROW_ORDER_RESET)
@@ -605,6 +668,66 @@ class ScreenshotTest {
     } catch (t: Throwable) {
         Log.w(TAG, "updateSize failed", t)
         -1
+    }
+
+    @Test
+    fun t36_widgetSettingsPages() = widgetSettingsShot("36_widget_settings_look_light", ThemeMode.LIGHT, scrolls = 0) {
+        settingsCheck("the ToDo widget opens on Lists", onScreen("Lists to Show") && !onScreen("Font Size", 600))
+        tapOnScreen("Look")
+        settle()
+        settingsCheck("the ToDo widget's Look page", onScreen("Font Size") && !onScreen("Lists to Show", 600))
+        tapOnScreen("Actions")
+        settle()
+        capture("36_widget_settings_actions_light")
+        settingsCheck("the ToDo widget's Actions page", onScreen("Open items in") && !onScreen("Font Size", 600))
+        tapOnScreen("Look")
+    }
+
+    @Test
+    fun t37_widgetSettingsSearch() = widgetSettingsShot("37_widget_settings_after_jump_dark", ThemeMode.DARK, scrolls = 0) {
+        typeSearch("voice")
+        val found = onScreen("Voice button") && !onScreen("Lists to Show", 600)
+        capture("37_widget_settings_search_dark")
+        // A widget's own screen searches only that widget.
+        typeSearch("theme")
+        val onlyOwn = device.wait(Until.hasObject(By.textContains("No setting matches")), 4000) == true
+        typeSearch("voice")
+        tapOnScreen("Voice button")
+        Thread.sleep(600)
+        capture("37_widget_settings_marked_dark")
+        settingsCheck(
+            "the ToDo widget's search finds, stays in the widget, and jumps",
+            found && onlyOwn && onScreen("Open items in") && onScreen("Voice button")
+        )
+    }
+
+    @Test
+    fun t38_feedSettingsPages() = safely("38_money_settings_look") {
+        AppPreferencesManager.saveThemeMode(context, ThemeMode.LIGHT)
+        FeedStore(context).save(FeedKind.MONEY, "https://money.example.com", "test")
+        withActivity(FeedSettingsActivity.intent(context, FeedKind.MONEY).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)) {
+            settle()
+            val first = onScreen("Save and check") && onScreen("Money widget") && !onScreen("Hide amounts", 600)
+            tapOnScreen("Look")
+            settle()
+            capture("38_money_settings_look")
+            settingsCheck("Money's settings open on Connection and have a Look page", first && onScreen("Hide amounts") && !onScreen("Save and check", 600))
+        }
+        // The way a search result opens it: on the page, with the setting marked.
+        val marked = FeedSettingsActivity
+            .intent(context, FeedKind.MONEY, SettingsPageId.MONEY_LOOK, com.baer.hado.R.string.money_hide_amounts)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        withActivity(marked) {
+            Thread.sleep(1800)
+            capture("38_money_settings_marked")
+            settingsCheck("a search result opens Money's page with the setting", onScreen("Hide amounts") && !onScreen("Save and check", 600))
+        }
+        // People has one page, so no chips.
+        FeedStore(context).save(FeedKind.PEOPLE, "https://people.example.com", "test")
+        withActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)) {
+            settle()
+            settingsCheck("People's settings have one page and no chips", onScreen("Save and check") && onScreen("People widget") && !onScreen("Look", 600))
+        }
     }
 
     @Test
@@ -1231,7 +1354,10 @@ class ScreenshotTest {
         }
     }
 
-    private fun widgetSettingsShot(name: String, mode: ThemeMode, scrolls: Int, scrollToText: String? = null) = safely(name) {
+    private fun widgetSettingsShot(
+        name: String, mode: ThemeMode, scrolls: Int, scrollToText: String? = null,
+        page: SettingsPageId? = null, steps: (() -> Unit)? = null
+    ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         // The settings screen only needs an id; a fake one still shows it when binding is not possible.
         val appWidgetId = boundWidgetId ?: if (bindAttempted) FAKE_WIDGET_ID else {
@@ -1241,8 +1367,10 @@ class ScreenshotTest {
         val intent = Intent(context, WidgetSettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        if (page != null) intent.putExtra(SettingsNav.EXTRA_PAGE, page.name)
         withActivity(intent) {
             settle()
+            steps?.invoke()
             scrollDown(scrolls)
             if (scrollToText != null) scrollToText(scrollToText)
             settle()

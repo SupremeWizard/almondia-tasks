@@ -47,4 +47,36 @@
     <string name="settings_a5_row_reset">Reset order</string>
     <string name="settings_a5_row_preview_title">Sample item</string>
     <string name="settings_a5_row_preview_due">Today</string>
+
+    <!-- Settings home, pages and search (1.8.0) -->
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_none">No setting matches \"%1$s\"</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="settings_search_path">%1$s  \u203A  %2$s</string>
+    <string name="settings_group_widgets">Widgets</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_area_app">App</string>
+    <string name="settings_area_todo">ToDo widget</string>
+    <string name="settings_area_people">People widget</string>
+    <string name="settings_area_money">Money widget</string>
+    <string name="settings_page_lists">Lists</string>
+    <string name="settings_page_look">Look</string>
+    <string name="settings_page_actions">Actions</string>
+    <string name="settings_page_lists_items">Lists and items</string>
+    <string name="settings_page_servers">Servers and account</string>
+    <string name="settings_home_appearance_desc">Theme, language</string>
+    <string name="settings_home_lists_desc">New items, checkboxes, list icons and order</string>
+    <string name="settings_home_notifications_desc">Reminders for due items</string>
+    <string name="settings_home_servers_desc">Home Assistant servers, sign out</string>
+    <string name="settings_home_todo_desc">Lists, look, filters, actions</string>
+    <string name="settings_todo_none">Add a ToDo widget to the home screen to set it up</string>
+    <string name="settings_todo_pick">Which ToDo widget?</string>
+    <string name="settings_todo_widget_n">ToDo widget %1$d</string>
+    <string name="settings_todo_widget_named">ToDo widget %1$d: %2$s</string>
+    <string name="cd_open">Open</string>
+    <string name="cd_search">Search</string>
 </resources>

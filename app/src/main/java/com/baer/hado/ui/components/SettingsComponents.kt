@@ -140,6 +140,7 @@ fun SettingsLinkRow(
     }
     ListItem(
         modifier = modifier
+            .settingsHighlight(title)
             .fillMaxWidth()
             .then(clickModifier),
         headlineContent = {
@@ -168,6 +169,7 @@ fun SettingsSwitchRow(
 ) {
     ListItem(
         modifier = modifier
+            .settingsHighlight(title)
             .fillMaxWidth()
             .toggleable(
                 value = checked,
@@ -239,6 +241,7 @@ fun SettingsCheckboxRow(
 ) {
     ListItem(
         modifier = modifier
+            .settingsHighlight(title)
             .fillMaxWidth()
             .toggleable(
                 value = checked,
@@ -356,7 +359,7 @@ fun <T> SettingsSegmentedRow(
     summary: String? = null,
     icon: ImageVector? = null
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.settingsHighlight(title).fillMaxWidth()) {
         if (title != null) {
             ListItem(
                 headlineContent = { Text(title) },
@@ -401,7 +404,7 @@ fun SettingsSliderRow(
     icon: ImageVector? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.settingsHighlight(title).fillMaxWidth()) {
         ListItem(
             headlineContent = { Text(title) },
             supportingContent = { Text(valueText) },

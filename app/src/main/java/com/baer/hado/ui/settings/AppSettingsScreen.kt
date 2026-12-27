@@ -1,6 +1,11 @@
 package com.baer.hado.ui.settings
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import android.app.LocaleManager
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -22,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -32,13 +36,13 @@ import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,11 +72,16 @@ import com.baer.hado.feed.FeedStore
 import com.baer.hado.notifications.OverdueNotificationSettings
 import com.baer.hado.notifications.OverdueNotificationSettingsManager
 import com.baer.hado.notifications.OverdueNotificationScheduler
+import com.baer.hado.ui.components.LocalSettingsHighlight
 import com.baer.hado.ui.components.SettingsChoiceRow
 import com.baer.hado.ui.components.SettingsDivider
 import com.baer.hado.ui.components.SettingsGroup
 import com.baer.hado.ui.components.SettingsLinkRow
+import com.baer.hado.ui.components.SettingsNavRow
+import com.baer.hado.ui.components.SettingsSearchField
+import com.baer.hado.ui.components.SettingsSearchResults
 import com.baer.hado.ui.components.SettingsSwitchRow
+import com.baer.hado.ui.components.SingleChoiceDialog
 import com.baer.hado.ui.components.settingsListItemColors
 import com.baer.hado.ui.theme.LocalThemeMode
 import com.baer.hado.widget.FeedSettingsActivity
@@ -80,14 +89,18 @@ import com.baer.hado.widget.ListIconHaSyncManager
 import com.baer.hado.widget.ListIconManager
 import com.baer.hado.widget.ListIconPickerDialog
 import com.baer.hado.widget.ListIconPreview
+import com.baer.hado.widget.TodoWidgetReceiver
 import com.baer.hado.widget.TodoWidgetRefresher
 import com.baer.hado.widget.TodoWidgetWorker
 import com.baer.hado.widget.WidgetHttpClient
-import com.baer.hado.widget.feedName
+import com.baer.hado.widget.WidgetSettingsActivity
+import com.baer.hado.widget.WidgetSettingsManager
+import com.baer.hado.widget.area
 import com.baer.hado.widget.feedStatusText
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -188,11 +201,54 @@ fun AppSettingsScreen(
         }
     }
 
-    // Read again when coming back from a feed's own screen.
+    // Read again when coming back from a widget's own screen.
     var feedStatus by remember { mutableStateOf(readFeedStatus(context)) }
+    var todoWidgetIds by remember { mutableStateOf(readTodoWidgetIds(context)) }
     LifecycleResumeEffect(Unit) {
         feedStatus = readFeedStatus(context)
+        todoWidgetIds = readTodoWidgetIds(context)
         onPauseOrDispose { }
+    }
+
+    // The home lists the widgets and the app's sections; each section is a short page of its own.
+    var section by rememberSaveable { mutableStateOf<SettingsPageId?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var highlight by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(highlight) {
+        if (highlight != null) {
+            delay(4500)
+            highlight = null
+        }
+    }
+    val atHome = section == null && query.isBlank()
+    BackHandler(enabled = section != null || query.isNotEmpty()) {
+        if (query.isNotEmpty()) query = "" else section = null
+    }
+
+    // With several ToDo widgets on the home screen, ask which one; [todoTarget] is the setting a search wants there.
+    var showTodoPicker by remember { mutableStateOf(false) }
+    var todoTarget by remember { mutableStateOf<SettingEntry?>(null) }
+    fun openTodoWidget(appWidgetId: Int, entry: SettingEntry?) {
+        context.startActivity(
+            Intent(context, WidgetSettingsActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                .apply {
+                    if (entry != null) {
+                        putExtra(SettingsNav.EXTRA_PAGE, entry.page.name)
+                        putExtra(SettingsNav.EXTRA_HIGHLIGHT, entry.title)
+                    }
+                }
+        )
+    }
+    fun openTodo(entry: SettingEntry?) {
+        when (todoWidgetIds.size) {
+            0 -> Toast.makeText(context, R.string.settings_todo_none, Toast.LENGTH_SHORT).show()
+            1 -> openTodoWidget(todoWidgetIds.first(), entry)
+            else -> {
+                todoTarget = entry
+                showTodoPicker = true
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -224,9 +280,9 @@ fun AppSettingsScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             LargeTopAppBar(
-                title = { Text(text = stringResource(R.string.title_settings)) },
+                title = { Text(text = stringResource(section?.title ?: R.string.title_settings)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { if (section != null) section = null else onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
@@ -238,15 +294,45 @@ fun AppSettingsScreen(
             )
         }
     ) { padding ->
+        val scrollState = rememberScrollState()
+        LaunchedEffect(section, query.isBlank()) { scrollState.scrollTo(0) }
+        CompositionLocalProvider(LocalSettingsHighlight provides highlight) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .verticalScroll(scrollState)
                 .padding(padding)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            if (tokenManager.isDemoMode) {
+            if (section == null) {
+                SettingsSearchField(query = query, onQueryChange = { query = it })
+            }
+
+            if (section == null && query.isNotBlank()) {
+                val found = remember(query) { searchSettings(context, query, SettingsArea.entries.toSet()) }
+                SettingsSearchResults(query = query, hits = found.map { it.hit }) { hit ->
+                    found.firstOrNull { it.hit.key == hit.key }?.entry?.let { entry ->
+                        when (entry.page.area) {
+                            SettingsArea.APP -> {
+                                section = entry.page
+                                highlight = context.getString(entry.title)
+                                query = ""
+                            }
+                            SettingsArea.TODO -> openTodo(entry)
+                            SettingsArea.PEOPLE -> context.startActivity(
+                                FeedSettingsActivity.intent(context, FeedKind.PEOPLE, entry.page, entry.title)
+                            )
+                            SettingsArea.MONEY -> context.startActivity(
+                                FeedSettingsActivity.intent(context, FeedKind.MONEY, entry.page, entry.title)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (atHome && tokenManager.isDemoMode) {
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer
@@ -264,6 +350,51 @@ fun AppSettingsScreen(
                 }
             }
 
+            if (atHome) {
+                // --- The three widgets, each with its own logo ---
+                SettingsGroup(title = stringResource(R.string.settings_group_widgets)) {
+                    SettingsNavRow(
+                        title = stringResource(R.string.settings_area_todo),
+                        summary = stringResource(
+                            if (todoWidgetIds.isEmpty()) R.string.settings_todo_none else R.string.settings_home_todo_desc
+                        ),
+                        logo = R.drawable.ic_logo_todo,
+                        enabled = todoWidgetIds.isNotEmpty(),
+                        onClick = { openTodo(null) }
+                    )
+                    FeedKind.entries.forEach { kind ->
+                        SettingsDivider(inset = false)
+                        SettingsNavRow(
+                            title = stringResource(kind.area.title),
+                            summary = feedStatusText(kind, feedStatus.getValue(kind)),
+                            logo = kind.area.logo,
+                            onClick = { context.startActivity(FeedSettingsActivity.intent(context, kind)) }
+                        )
+                    }
+                }
+
+                // --- The app's own sections ---
+                SettingsGroup(title = stringResource(R.string.settings_group_app)) {
+                    val sections = listOf(
+                        SettingsPageId.APP_APPEARANCE to stringResource(R.string.settings_home_appearance_desc),
+                        SettingsPageId.APP_LISTS to stringResource(R.string.settings_home_lists_desc),
+                        SettingsPageId.APP_NOTIFICATIONS to stringResource(R.string.settings_home_notifications_desc),
+                        SettingsPageId.APP_SERVERS to stringResource(R.string.settings_home_servers_desc),
+                        SettingsPageId.APP_ABOUT to stringResource(R.string.settings_a5_version, BuildConfig.VERSION_NAME)
+                    )
+                    sections.forEachIndexed { index, (page, summary) ->
+                        if (index > 0) SettingsDivider()
+                        SettingsNavRow(
+                            title = stringResource(page.title),
+                            summary = summary,
+                            icon = page.icon,
+                            onClick = { section = page }
+                        )
+                    }
+                }
+            }
+
+            if (section == SettingsPageId.APP_APPEARANCE) {
             // --- Appearance ---
             SettingsGroup(title = stringResource(R.string.section_appearance)) {
                 SettingsChoiceRow(
@@ -298,6 +429,9 @@ fun AppSettingsScreen(
                 )
             }
 
+            }
+
+            if (section == SettingsPageId.APP_LISTS) {
             // --- General ---
             SettingsGroup(title = stringResource(R.string.settings_a5_group_general)) {
                 SettingsChoiceRow(
@@ -344,6 +478,9 @@ fun AppSettingsScreen(
                 )
             }
 
+            }
+
+            if (section == SettingsPageId.APP_NOTIFICATIONS) {
             // --- Notifications ---
             SettingsGroup(title = stringResource(R.string.section_notifications)) {
                 SettingsSwitchRow(
@@ -420,6 +557,9 @@ fun AppSettingsScreen(
                 }
             }
 
+            }
+
+            if (section == SettingsPageId.APP_LISTS) {
             // --- Lists (icons, order, hidden) ---
             if (isLoading) {
                 SettingsGroup(title = stringResource(R.string.section_list_icons)) {
@@ -436,19 +576,9 @@ fun AppSettingsScreen(
                 AppListIconsSection(availableLists = availableLists, accountId = activeAccountId)
             }
 
-            // --- People and Money widgets ---
-            SettingsGroup(title = stringResource(R.string.settings_feeds_group)) {
-                FeedKind.entries.forEachIndexed { index, kind ->
-                    if (index > 0) SettingsDivider()
-                    SettingsLinkRow(
-                        title = feedName(kind),
-                        summary = feedStatusText(kind, feedStatus.getValue(kind)),
-                        icon = if (kind == FeedKind.PEOPLE) Icons.Outlined.People else Icons.Outlined.AccountBalanceWallet,
-                        onClick = { context.startActivity(FeedSettingsActivity.intent(context, kind)) }
-                    )
-                }
             }
 
+            if (section == SettingsPageId.APP_SERVERS) {
             // --- Servers ---
             if (!tokenManager.isDemoMode) {
                 SettingsGroup(title = stringResource(R.string.section_servers)) {
@@ -500,10 +630,27 @@ fun AppSettingsScreen(
                 )
             }
 
-            AboutSection()
+            }
+
+            if (section == SettingsPageId.APP_ABOUT) AboutSection()
 
             Spacer(Modifier.height(24.dp))
         }
+        }
+    }
+
+    if (showTodoPicker) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.settings_todo_pick),
+            options = todoWidgetIds,
+            selected = AppWidgetManager.INVALID_APPWIDGET_ID,
+            optionLabel = { id -> todoWidgetLabel(context, todoWidgetIds.indexOf(id) + 1, id) },
+            onDismiss = { showTodoPicker = false },
+            onSelected = { id ->
+                showTodoPicker = false
+                openTodoWidget(id, todoTarget)
+            }
+        )
     }
 
     editServerId?.let { id ->
@@ -558,6 +705,20 @@ fun AppSettingsScreen(
             }
         )
     }
+}
+
+/** The ToDo widgets on the home screen, oldest first. */
+private fun readTodoWidgetIds(context: android.content.Context): List<Int> = runCatching {
+    AppWidgetManager.getInstance(context)
+        .getAppWidgetIds(ComponentName(context, TodoWidgetReceiver::class.java))
+        .sorted()
+}.getOrDefault(emptyList())
+
+/** "ToDo widget 2: Groceries" for a widget with a title of its own, "ToDo widget 2" otherwise. */
+private fun todoWidgetLabel(context: android.content.Context, number: Int, appWidgetId: Int): String {
+    val title = runCatching { WidgetSettingsManager.load(context, appWidgetId).customTitle.trim() }.getOrDefault("")
+    return if (title.isEmpty()) context.getString(R.string.settings_todo_widget_n, number)
+    else context.getString(R.string.settings_todo_widget_named, number, title)
 }
 
 private fun readFeedStatus(context: android.content.Context): Map<FeedKind, FeedStatus> {

@@ -192,7 +192,9 @@ internal fun FeedText(
 
 /** Logo, title with a line under it, then [buttons]. */
 @Composable
-internal fun FeedHeader(title: String, line: String?, open: Action, buttons: @Composable () -> Unit) {
+internal fun FeedHeader(
+    title: String, line: String?, open: Action, @androidx.annotation.DrawableRes logo: Int, buttons: @Composable () -> Unit
+) {
     Row(
         modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -201,13 +203,13 @@ internal fun FeedHeader(title: String, line: String?, open: Action, buttons: @Co
             modifier = GlanceModifier.defaultWeight().clickable(open),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // The app's own logo, in its own colors.
             Image(
-                provider = ImageProvider(R.drawable.ic_widget_logo),
+                provider = ImageProvider(logo),
                 contentDescription = null,
-                modifier = GlanceModifier.size(28.dp),
-                colorFilter = ColorFilter.tint(GlanceTheme.colors.primary)
+                modifier = GlanceModifier.size(28.dp)
             )
-            Spacer(GlanceModifier.width(2.dp))
+            Spacer(GlanceModifier.width(8.dp))
             Column {
                 FeedText(title, 18.sp, GlanceTheme.colors.onSurface, medium = true)
                 if (line != null) FeedText(line, 12.sp, GlanceTheme.colors.onSurfaceVariant)

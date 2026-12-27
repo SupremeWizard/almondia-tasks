@@ -69,7 +69,8 @@ class PeopleWidget : GlanceAppWidget() {
                 title = name,
                 line = if (feed != null) updatedLine(context, store, FeedKind.PEOPLE) else null,
                 open = if (store.isSetUp(FeedKind.PEOPLE)) openPage(address, "/")
-                else androidx.glance.appwidget.action.actionStartActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE))
+                else androidx.glance.appwidget.action.actionStartActivity(FeedSettingsActivity.intent(context, FeedKind.PEOPLE)),
+                logo = R.drawable.ic_logo_people
             ) {
                 FeedRefreshButton()
             }
