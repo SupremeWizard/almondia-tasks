@@ -11,6 +11,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -87,7 +88,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.material3.ColorProviders as M3ColorProviders
 
 data class WidgetListData(
@@ -294,17 +294,32 @@ class TodoWidget : GlanceAppWidget() {
             list.entityId to resolveListIcon(context, settings, list, listIconPx)
         }
 
+        // The same colors as the People and Money widgets: cards on a quiet backdrop.
+        val feedColors = FeedColors.from(
+            dynamicLightColorScheme(context), dynamicDarkColorScheme(context),
+            if (forced == null) null else AppPreferencesManager.isDarkTheme(context),
+            settings.backgroundOpacity
+        )
+        val lastSync = prefs[TodoWidgetKeys.LAST_SYNC_KEY] ?: 0L
+        val updated: String? = if (lastSync > 0L) {
+            context.getString(
+                if (prefs[TodoWidgetKeys.SYNC_FAILED_KEY] == true) R.string.feed_stale else R.string.feed_updated,
+                feedTimeText(lastSync)
+            )
+        } else null
+
         val outerPadding = if (settings.compactMode) 8.dp else 14.dp
+        CompositionLocalProvider(LocalFeedColors provides feedColors) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .background(widgetBackground(context, settings, forced))
+                .background(feedColors.frame)
                 .cornerRadius(android.R.dimen.system_app_widget_background_radius)
                 .padding(horizontal = outerPadding, vertical = outerPadding)
         ) {
             // Fixed header: never scrolls, always holds the +.
-            HeaderBar(settings, titleAction, addAction, micAction, headerCounts)
+            HeaderBar(settings, titleAction, addAction, micAction, headerCounts, updated)
 
             if (lists.isEmpty()) {
                 Box(
@@ -332,45 +347,55 @@ class TodoWidget : GlanceAppWidget() {
                     learnedLimit = prefs[TodoWidgetKeys.ROW_LIMIT_KEY]
                 )
                 var itemRows = 0
-                val rows = mutableListOf<WidgetRow>()
+                val groups = mutableListOf<WidgetGroup>()
                 if (rowContext.agenda) {
-                    RowBudget.limitAgenda(agendaSections, maxItems).forEachIndexed { index, limited ->
+                    RowBudget.limitAgenda(agendaSections, maxItems).forEach { limited ->
                         val section = limited.section
-                        rows.add(WidgetRow.SectionHeader(section.group, context.getString(agendaLabel(section.group)), isFirst = index == 0))
-                        section.tasks.forEach { task ->
-                            val list = lists.first { it.entityId == task.entityId }
-                            rows.add(WidgetRow.Item(task.entityId, task.item, list.name, list.supportedFeatures))
-                        }
+                        groups.add(
+                            WidgetGroup(
+                                key = "section_" + section.group.name,
+                                label = context.getString(agendaLabel(section.group)),
+                                items = section.tasks.map { task ->
+                                    val list = lists.first { it.entityId == task.entityId }
+                                    WidgetRow.Item(task.entityId, task.item, list.name, list.supportedFeatures, section.group)
+                                },
+                                more = limited.hidden,
+                                section = section.group
+                            )
+                        )
                         itemRows += section.tasks.size
-                        if (limited.hidden > 0) rows.add(WidgetRow.More("section_" + section.group.name, limited.hidden))
                     }
-                    if (agendaSections.isEmpty()) rows.add(WidgetRow.EmptyHint("agenda"))
+                    if (agendaSections.isEmpty()) {
+                        groups.add(WidgetGroup(key = "agenda_empty", label = "", items = emptyList(), heading = false, empty = true))
+                    }
                 } else {
                     val shares = RowBudget.fairShare(listsForRows.map { it.items.size }, maxItems)
                     listsForRows.forEachIndexed { index, list ->
-                        if (!hideListHeader) {
-                            rows.add(WidgetRow.Header(list.entityId, list.name, list.supportedFeatures, isFirstHeader = index == 0))
-                        }
-                        if (list.items.isEmpty()) {
-                            rows.add(WidgetRow.EmptyHint(list.entityId))
-                        }
                         // Open items first, then completed ones.
                         val ordered = list.items.filter { !it.isCompleted } + list.items.filter { it.isCompleted }
                         val shown = ordered.take(shares[index])
-                        for (item in shown) {
-                            rows.add(WidgetRow.Item(list.entityId, item, list.name, list.supportedFeatures))
-                        }
+                        groups.add(
+                            WidgetGroup(
+                                key = list.entityId,
+                                label = list.name,
+                                items = shown.map { WidgetRow.Item(list.entityId, it, list.name, list.supportedFeatures) },
+                                more = ordered.size - shown.size,
+                                list = list,
+                                heading = !hideListHeader,
+                                open = list.items.count { !it.isCompleted },
+                                empty = list.items.isEmpty()
+                            )
+                        )
                         itemRows += shown.size
-                        if (ordered.size > shown.size) rows.add(WidgetRow.More(list.entityId, ordered.size - shown.size))
                     }
                 }
                 lastItemRows = itemRows
 
+                val emptyText = if (rowContext.agenda) R.string.widget_agenda_empty else R.string.widget_all_done
                 LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-                    items(rows, itemId = { it.stableId }) { row ->
-                        when (row) {
-                            is WidgetRow.Header -> ListHeader(row.entityId, row.name, row.supportedFeatures, row.isFirstHeader, listIcons[row.entityId], settings, appWidgetId)
-                            is WidgetRow.Item -> TodoItemRow(
+                    items(groups, itemId = { it.stableId }) { group ->
+                        GroupCard(group, group.list?.let { listIcons[it.entityId] }, settings, appWidgetId, emptyText) { row ->
+                            TodoItemRow(
                                 item = row.item,
                                 entityId = row.entityId,
                                 listName = row.listName,
@@ -380,16 +405,111 @@ class TodoWidget : GlanceAppWidget() {
                                 isPending = pendingToggleIds.contains(pendingToggleKey(row.entityId, row.item.uid)),
                                 appWidgetId = appWidgetId,
                                 rowContext = rowContext,
-                                openInCompanion = openInCompanion
+                                openInCompanion = openInCompanion,
+                                section = row.section
                             )
-                            is WidgetRow.SectionHeader -> SectionHeaderRow(row.label, row.isFirst, settings)
-                            is WidgetRow.More -> MoreRow(row.count, settings)
-                            is WidgetRow.EmptyHint -> EmptyHintRow(settings, if (rowContext.agenda) R.string.widget_agenda_empty else R.string.widget_all_done)
                         }
                     }
                 }
             }
         }
+        }
+    }
+
+    /**
+     * One group as a card: its heading, then its items on the card. The whole card is one entry of the list;
+     * [FeedRows] keeps each column within what Glance draws.
+     */
+    @Composable
+    private fun GroupCard(
+        group: WidgetGroup,
+        icon: ListIconSpec?,
+        settings: WidgetSettings,
+        appWidgetId: String,
+        @StringRes emptyText: Int,
+        row: @Composable (WidgetRow.Item) -> Unit
+    ) {
+        val colors = LocalFeedColors.current
+        val compact = settings.compactMode
+        Column(modifier = GlanceModifier.fillMaxWidth().padding(bottom = if (compact) 6.dp else 8.dp)) {
+            if (group.heading) GroupHeading(group, icon, settings, appWidgetId)
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .background(colors.card)
+                    .cornerRadius(18.dp)
+                    .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 2.dp else 4.dp)
+            ) {
+                FeedRows(group.items, row)
+                if (group.empty) EmptyHintRow(settings, emptyText)
+                if (group.more > 0) MoreRow(group.more, settings)
+            }
+        }
+    }
+
+    /**
+     * The line over a card. An agenda group gets its own icon, and Overdue is red. A list gets its own icon and
+     * how many items are open; tapping it adds an item to that list.
+     */
+    @Composable
+    private fun GroupHeading(group: WidgetGroup, icon: ListIconSpec?, settings: WidgetSettings, appWidgetId: String) {
+        val colors = LocalFeedColors.current
+        val ink = if (group.section == AgendaGroup.OVERDUE) colors.bad else colors.accent
+        val list = group.list
+        val base = GlanceModifier.fillMaxWidth().cornerRadius(10.dp)
+        val tappable = if (list != null) {
+            base.clickable(
+                actionRunCallback<AddItemAction>(
+                    actionParametersOf(
+                        AddItemAction.PARAM_ENTITY_ID to list.entityId,
+                        AddItemAction.PARAM_LIST_NAME to list.name,
+                        AddItemAction.PARAM_SUPPORTED_FEATURES to (list.supportedFeatures ?: 0).toString(),
+                        AddItemAction.PARAM_AUTO_FOCUS to settings.autoFocusOnOpen.toString(),
+                        AddItemAction.PARAM_WIDGET_ID to appWidgetId
+                    )
+                )
+            )
+        } else base
+        Row(
+            modifier = tappable.padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = if (settings.compactMode) 4.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val section = group.section
+            if (section != null) {
+                Image(
+                    provider = ImageProvider(sectionIcon(section)),
+                    contentDescription = null,
+                    modifier = GlanceModifier.size(15.dp),
+                    colorFilter = ColorFilter.tint(ink)
+                )
+                Spacer(GlanceModifier.width(6.dp))
+            } else if (icon != null) {
+                ListIcon(icon, 16.dp, ink, settings.fontSize.headerSp)
+                Spacer(GlanceModifier.width(6.dp))
+            }
+            Text(
+                text = group.label,
+                style = TextStyle(fontWeight = FontWeight.Medium, fontSize = settings.fontSize.headerSp.sp, color = ink),
+                maxLines = 1,
+                modifier = GlanceModifier.defaultWeight()
+            )
+            if (group.open != null) {
+                Spacer(GlanceModifier.width(8.dp))
+                Text(
+                    text = LocalContext.current.getString(R.string.widget_count_open, group.open),
+                    style = TextStyle(fontSize = (settings.fontSize.headerSp - 1f).sp, color = colors.muted),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    @DrawableRes
+    private fun sectionIcon(group: AgendaGroup): Int = when (group) {
+        AgendaGroup.OVERDUE -> R.drawable.ic_line_alert
+        AgendaGroup.TODAY -> R.drawable.ic_line_sun
+        AgendaGroup.NO_DATE -> R.drawable.ic_line_inbox
+        AgendaGroup.TOMORROW, AgendaGroup.THIS_WEEK, AgendaGroup.LATER -> R.drawable.ic_line_calendar
     }
 
     /**
@@ -402,7 +522,8 @@ class TodoWidget : GlanceAppWidget() {
         titleAction: Action,
         addAction: Action,
         micAction: Action?,
-        counts: HeaderCounts
+        counts: HeaderCounts,
+        updated: String?
     ) {
         val context = LocalContext.current
         val compact = settings.compactMode
@@ -437,8 +558,16 @@ class TodoWidget : GlanceAppWidget() {
                             ),
                             maxLines = 1
                         )
-                        Spacer(GlanceModifier.height(2.dp))
-                        HeaderCounters(counts, settings)
+                        if (updated != null) {
+                            Text(
+                                text = updated,
+                                style = TextStyle(
+                                    fontSize = (settings.fontSize.headerSp - 1f).sp,
+                                    color = GlanceTheme.colors.onSurfaceVariant
+                                ),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
                 if (micAction != null) {
@@ -448,6 +577,16 @@ class TodoWidget : GlanceAppWidget() {
                 else HeaderIconButton(R.drawable.ic_line_refresh, R.string.cd_refresh, actionRunCallback<RefreshAction>(), buttonSize)
                 Spacer(GlanceModifier.width(4.dp))
                 AddButton(addAction, buttonSize)
+            }
+            // The counters on a row of their own, like the tabs of the Money widget.
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (compact) 6.dp else 10.dp)
+                    .clickable(titleAction),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                HeaderCounters(counts, settings)
             }
         } else {
             val buttonSize = if (compact) 28.dp else 32.dp
@@ -472,38 +611,47 @@ class TodoWidget : GlanceAppWidget() {
         }
     }
 
-    /** Small pills: overdue (only when something is late), due today, and all open items. */
+    /** Pills with an icon: overdue (only when something is late), due today, and all open items. */
     @Composable
     private fun HeaderCounters(counts: HeaderCounts, settings: WidgetSettings) {
         val context = LocalContext.current
+        val colors = LocalFeedColors.current
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (counts.overdue > 0) {
                 CounterPill(
-                    context.getString(R.string.widget_count_overdue, counts.overdue),
-                    GlanceTheme.colors.errorContainer, GlanceTheme.colors.onErrorContainer, settings
+                    R.drawable.ic_line_alert, context.getString(R.string.widget_count_overdue, counts.overdue),
+                    colors.badBack, colors.bad, settings
                 )
-                Spacer(GlanceModifier.width(4.dp))
+                Spacer(GlanceModifier.width(6.dp))
             }
             CounterPill(
-                context.getString(R.string.widget_count_today, counts.today),
-                GlanceTheme.colors.secondaryContainer, GlanceTheme.colors.onSecondaryContainer, settings
+                R.drawable.ic_line_calendar, context.getString(R.string.widget_count_today, counts.today),
+                colors.selected, colors.onSelected, settings
             )
-            Spacer(GlanceModifier.width(4.dp))
+            Spacer(GlanceModifier.width(6.dp))
             CounterPill(
-                context.getString(R.string.widget_count_open, counts.open),
-                GlanceTheme.colors.surfaceVariant, GlanceTheme.colors.onSurfaceVariant, settings
+                R.drawable.ic_line_list, context.getString(R.string.widget_count_open, counts.open),
+                colors.chip, colors.text, settings
             )
         }
     }
 
     @Composable
-    private fun CounterPill(label: String, background: ColorProvider, content: ColorProvider, settings: WidgetSettings) {
-        Box(
-            modifier = GlanceModifier
-                .background(background)
-                .cornerRadius(10.dp)
-                .padding(horizontal = 7.dp, vertical = 1.dp)
+    private fun CounterPill(
+        @DrawableRes icon: Int, label: String, background: ColorProvider, content: ColorProvider, settings: WidgetSettings
+    ) {
+        val height = if (settings.compactMode) 22.dp else 26.dp
+        Row(
+            modifier = GlanceModifier.height(height).cornerRadius(height / 2).background(background).padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Image(
+                provider = ImageProvider(icon),
+                contentDescription = null,
+                modifier = GlanceModifier.size(13.dp),
+                colorFilter = ColorFilter.tint(content)
+            )
+            Spacer(GlanceModifier.width(5.dp))
             Text(
                 text = label,
                 style = TextStyle(
@@ -548,49 +696,6 @@ class TodoWidget : GlanceAppWidget() {
                 contentDescription = LocalContext.current.getString(description),
                 modifier = GlanceModifier.size(size * 0.56f),
                 colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant)
-            )
-        }
-    }
-
-    /** By-list layout: the list's name as a small primary label; tapping it opens the list in the app. */
-    @Composable
-    private fun ListHeader(entityId: String, name: String, supportedFeatures: Int?, isFirstHeader: Boolean, icon: ListIconSpec?, settings: WidgetSettings, appWidgetId: String) {
-        val topPad = when {
-            isFirstHeader -> if (settings.compactMode) 2.dp else 4.dp
-            settings.compactMode -> 8.dp
-            else -> 14.dp
-        }
-        val bottomPad = if (settings.compactMode) 2.dp else 4.dp
-        Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .cornerRadius(android.R.dimen.system_app_widget_inner_radius)
-                .clickable(
-                    actionRunCallback<AddItemAction>(
-                        actionParametersOf(
-                            AddItemAction.PARAM_ENTITY_ID to entityId,
-                            AddItemAction.PARAM_LIST_NAME to name,
-                            AddItemAction.PARAM_SUPPORTED_FEATURES to (supportedFeatures ?: 0).toString(),
-                            AddItemAction.PARAM_AUTO_FOCUS to settings.autoFocusOnOpen.toString(),
-                            AddItemAction.PARAM_WIDGET_ID to appWidgetId
-                        )
-                    )
-                )
-                .padding(start = 4.dp, end = 4.dp, top = topPad, bottom = bottomPad),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (icon != null) {
-                ListIcon(icon, LIST_ICON_DP.dp, GlanceTheme.colors.primary, settings.fontSize.headerSp)
-                Spacer(GlanceModifier.width(8.dp))
-            }
-            Text(
-                text = name,
-                style = TextStyle(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (settings.fontSize.headerSp + 1f).sp,
-                    color = GlanceTheme.colors.primary
-                ),
-                maxLines = 1
             )
         }
     }
@@ -642,7 +747,8 @@ class TodoWidget : GlanceAppWidget() {
         isPending: Boolean,
         appWidgetId: String,
         rowContext: RowContext,
-        openInCompanion: Boolean
+        openInCompanion: Boolean,
+        section: AgendaGroup?
     ) {
         val context = LocalContext.current
         val task = ParsedTask.from(entityId, listName, item, rowContext.zone)
@@ -650,13 +756,6 @@ class TodoWidget : GlanceAppWidget() {
         val vertPad = settings.itemHeight.rowVerticalPaddingDp.dp + (if (settings.compactMode) 0.dp else 2.dp)
         val checkboxBox = if (settings.compactMode) 32.dp else 36.dp
         val checkboxIcon = if (settings.compactMode) 20.dp else 22.dp
-        val overdueModifier = if (item.isOverdue) {
-            // Light: a faint red wash. Dark: stronger, so the row still stands out on a dark surface.
-            GlanceModifier.background(
-                color = if (AppPreferencesManager.isDarkTheme(context)) Color(0x47EF5350) else Color(0x18D32F2F)
-            )
-        } else GlanceModifier
-
         val toggleAction = actionRunCallback<ToggleItemAction>(
             actionParametersOf(
                 ToggleItemAction.PARAM_ENTITY_ID to entityId,
@@ -671,15 +770,15 @@ class TodoWidget : GlanceAppWidget() {
 
         // The row's elements in the user's order (widget settings > Row elements).
         val showHigh = task.priority == TaskPriority.HIGH && !item.isCompleted
-        val hasDue = item.due != null && !item.isCompleted
+        val due = if (item.due != null && !item.isCompleted) dueLabel(context, item, section) else null
+        val hasDue = due != null
         val elements = RowLayout.visible(settings.rowOrder, hasIcon = listIcon != null, showHigh = showHigh, hasDue = hasDue)
         // Each tappable part of a row adds about 2 KB to the widget update, so a row has at most two: the row
         // itself (opens the item with "checkbox only", else toggles it) and, with "checkbox only", the checkbox.
 
         val rowModifier = GlanceModifier
             .fillMaxWidth()
-            .cornerRadius(android.R.dimen.system_app_widget_inner_radius)
-            .then(overdueModifier)
+            .cornerRadius(12.dp)
             .padding(
                 start = RowLayout.edgePaddingDp(elements.firstOrNull()).dp,
                 top = vertPad,
@@ -694,7 +793,6 @@ class TodoWidget : GlanceAppWidget() {
                 }
             }
 
-        // The outer box leaves a hairline gap so tinted (overdue) rows keep their rounded shape.
         Box(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
             // At most 5 elements and 4 spacers: a Glance Row holds 10 children.
             Row(
@@ -706,7 +804,7 @@ class TodoWidget : GlanceAppWidget() {
                     when (element) {
                         WidgetSettings.RowElement.CATEGORY_ICON -> {
                             if (listIcon != null) {
-                                ListIcon(listIcon, LIST_ICON_DP.dp, GlanceTheme.colors.primary, settings.fontSize.itemSp - 3f)
+                                ListTile(listIcon, listName, if (settings.compactMode) 24.dp else 28.dp, settings.fontSize.itemSp - 3f)
                             }
                         }
                         WidgetSettings.RowElement.CHECKBOX -> Box(
@@ -756,6 +854,7 @@ class TodoWidget : GlanceAppWidget() {
                                 text = item.summary.take(RowBudget.TITLE_CHARS),
                                 style = TextStyle(
                                     fontSize = settings.fontSize.itemSp.sp,
+                                    fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Medium,
                                     color = if (item.isCompleted) GlanceTheme.colors.outline
                                     else GlanceTheme.colors.onSurface,
                                     textDecoration = if (item.isCompleted) TextDecoration.LineThrough
@@ -781,59 +880,92 @@ class TodoWidget : GlanceAppWidget() {
                                 }
                             }
                         }
-                        WidgetSettings.RowElement.DUE -> Text(
-                            text = buildWidgetDueText(context, item),
-                            style = TextStyle(
-                                fontSize = (settings.fontSize.itemSp - 3f).sp,
-                                fontWeight = if (item.isOverdue) FontWeight.Medium else FontWeight.Normal,
-                                color = if (item.isOverdue) GlanceTheme.colors.error
-                                else GlanceTheme.colors.onSurfaceVariant
-                            ),
-                            maxLines = 1
-                        )
+                        WidgetSettings.RowElement.DUE -> {
+                            if (due != null) DueMark(due, settings)
+                        }
                     }
                 }
             }
         }
     }
 
-    private fun buildWidgetDueText(context: Context, item: TodoItem): String {
-        val now = java.time.LocalDate.now()
-        val icon = if (item.isOverdue) "⚠ " else "📅 "
-
-        val dt = item.dueDateTime
-        if (dt != null) {
-            val dueDate = dt.toLocalDate()
-            val daysDiff = java.time.temporal.ChronoUnit.DAYS.between(now, dueDate)
-            val timeStr = dt.format(java.time.format.DateTimeFormatter.ofPattern(
-                if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
-            ))
-            val relative = when {
-                daysDiff < -1L -> context.getString(R.string.due_days_ago, -daysDiff)
-                daysDiff == -1L -> context.getString(R.string.due_yesterday)
-                daysDiff == 0L -> context.getString(R.string.due_today_time, timeStr)
-                daysDiff == 1L -> context.getString(R.string.due_tomorrow_time, timeStr)
-                daysDiff <= 7L -> context.getString(R.string.due_in_days, daysDiff)
-                else -> dt.format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
-            }
-            return icon + relative
+    /** A list's icon on a tile in the list's own color, like the tiles of the People and Money widgets. */
+    @Composable
+    private fun ListTile(icon: ListIconSpec, listName: String, size: Dp, emojiSp: Float) {
+        if (icon is ListIconSpec.Picture) {
+            ListIcon(icon, size, GlanceTheme.colors.primary, emojiSp)
+            return
         }
-
-        val d = item.dueDate
-        if (d != null) {
-            val daysDiff = java.time.temporal.ChronoUnit.DAYS.between(now, d)
-            val relative = when {
-                daysDiff < -1L -> context.getString(R.string.due_days_ago, -daysDiff)
-                daysDiff == -1L -> context.getString(R.string.due_yesterday)
-                daysDiff == 0L -> context.getString(R.string.due_today)
-                daysDiff == 1L -> context.getString(R.string.due_tomorrow)
-                daysDiff <= 7L -> context.getString(R.string.due_in_days, daysDiff)
-                else -> d.format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
-            }
-            return icon + relative
+        val tile = LocalFeedColors.current.tile(TileLooks.ofName(listName)?.hue ?: TileLooks.hueOf(listName))
+        Box(
+            modifier = GlanceModifier.size(size).cornerRadius(size * 0.3f).background(tile.back),
+            contentAlignment = Alignment.Center
+        ) {
+            ListIcon(icon, size * 0.6f, tile.ink, emojiSp)
         }
+    }
 
-        return ""
+    /** When an item is due: a red pill when it is late, a pill for a time of day, plain words for a day. */
+    @Composable
+    private fun DueMark(due: DueLabel, settings: WidgetSettings) {
+        val colors = LocalFeedColors.current
+        if (due.kind == DueKind.PLAIN) {
+            Text(
+                text = due.text,
+                style = TextStyle(fontSize = (settings.fontSize.itemSp - 3f).sp, color = colors.muted),
+                maxLines = 1
+            )
+            return
+        }
+        val late = due.kind == DueKind.LATE
+        val ink = if (late) colors.bad else colors.onSelected
+        Row(
+            modifier = GlanceModifier
+                .cornerRadius(11.dp)
+                .background(if (late) colors.badBack else colors.selected)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (late) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_line_alert),
+                    contentDescription = null,
+                    modifier = GlanceModifier.size(12.dp),
+                    colorFilter = ColorFilter.tint(ink)
+                )
+                Spacer(GlanceModifier.width(4.dp))
+            }
+            Text(
+                text = due.text,
+                style = TextStyle(fontWeight = FontWeight.Medium, fontSize = (settings.fontSize.itemSp - 4f).sp, color = ink),
+                maxLines = 1
+            )
+        }
+    }
+
+    private fun dueLabel(context: Context, item: TodoItem, section: AgendaGroup?): DueLabel? {
+        val clock = java.time.format.DateTimeFormatter.ofPattern(
+            if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+        )
+        val shortDate = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+        return DueLabels.of(
+            today = java.time.LocalDate.now(),
+            dueDate = item.dueDate,
+            dueTime = item.dueDateTime,
+            overdue = item.isOverdue,
+            section = section,
+            clock = { it.format(clock) },
+            shortDate = { it.format(shortDate) },
+            words = object : DueWords {
+                override fun daysAgo(days: Long) = context.getString(R.string.due_days_ago, days)
+                override val yesterday get() = context.getString(R.string.due_yesterday)
+                override val today get() = context.getString(R.string.due_today)
+                override val tomorrow get() = context.getString(R.string.due_tomorrow)
+                override fun todayAt(time: String) = context.getString(R.string.due_today_time, time)
+                override fun tomorrowAt(time: String) = context.getString(R.string.due_tomorrow_time, time)
+                override fun inDays(days: Long) = context.getString(R.string.due_in_days, days)
+            }
+        )
     }
 
     private fun deepLinkIntent(uri: String): Intent =
@@ -851,26 +983,6 @@ class TodoWidget : GlanceAppWidget() {
         AgendaGroup.THIS_WEEK -> R.string.agenda_this_week
         AgendaGroup.LATER -> R.string.agenda_later
         AgendaGroup.NO_DATE -> R.string.agenda_no_date
-    }
-
-    /** Agenda group label (Overdue, Today, ...) in the Material small-label style. */
-    @Composable
-    private fun SectionHeaderRow(label: String, isFirst: Boolean, settings: WidgetSettings) {
-        val topPad = when {
-            isFirst -> if (settings.compactMode) 2.dp else 4.dp
-            settings.compactMode -> 8.dp
-            else -> 12.dp
-        }
-        Text(
-            text = label,
-            style = TextStyle(
-                fontWeight = FontWeight.Medium,
-                fontSize = settings.fontSize.headerSp.sp,
-                color = GlanceTheme.colors.primary
-            ),
-            maxLines = 1,
-            modifier = GlanceModifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = topPad, bottom = 4.dp)
-        )
     }
 
     /**
@@ -969,21 +1081,6 @@ class TodoWidget : GlanceAppWidget() {
                 if (AppPreferencesManager.isDarkTheme(context)) dynamicDarkColorScheme(context)
                 else dynamicLightColorScheme(context)
         }
-
-    /** The surface color, with the widget's background opacity applied when it is below 100%. */
-    @Composable
-    private fun widgetBackground(context: Context, settings: WidgetSettings, forced: ColorScheme?): ColorProvider {
-        val alpha = settings.backgroundOpacity.coerceIn(0f, 1f)
-        if (alpha >= 1f) return GlanceTheme.colors.surface
-        return if (forced != null) {
-            ColorProvider(forced.surface.copy(alpha = alpha))
-        } else {
-            DayNightColorProvider(
-                day = dynamicLightColorScheme(context).surface.copy(alpha = alpha),
-                night = dynamicDarkColorScheme(context).surface.copy(alpha = alpha)
-            )
-        }
-    }
 
     /**
      * The icon of [list] as the widget draws it, or null when icons are off or disabled for that list.
@@ -1087,6 +1184,27 @@ internal sealed class ListIconSpec {
 internal fun widgetDescriptionNotes(description: String?): String? =
     AlmondiaMeta.parse(description).notes.trim().takeIf { it.isNotEmpty() }
 
+/**
+ * One card of the widget: an agenda group or a list, with the items drawn in it. A card is one entry of the
+ * widget's list, the way the People and Money widgets draw theirs.
+ */
+internal data class WidgetGroup(
+    val key: String,
+    val label: String,
+    val items: List<WidgetRow.Item>,
+    /** Items left out to keep the update small; they are in the app. */
+    val more: Int = 0,
+    val section: AgendaGroup? = null,
+    /** Set in the by-list layout when the list's name is shown above its card. */
+    val list: WidgetListData? = null,
+    val heading: Boolean = true,
+    val open: Int? = null,
+    /** Nothing to draw: the card says so. */
+    val empty: Boolean = false
+) {
+    val stableId: Long get() = key.hashCode().toLong()
+}
+
 sealed class WidgetRow {
     abstract val stableId: Long
 
@@ -1094,7 +1212,14 @@ sealed class WidgetRow {
         override val stableId: Long get() = entityId.hashCode().toLong()
     }
 
-    data class Item(val entityId: String, val item: TodoItem, val listName: String = "", val supportedFeatures: Int? = null) : WidgetRow() {
+    data class Item(
+        val entityId: String,
+        val item: TodoItem,
+        val listName: String = "",
+        val supportedFeatures: Int? = null,
+        /** The agenda group the row stands in; null in the by-list layout. */
+        val section: AgendaGroup? = null
+    ) : WidgetRow() {
         override val stableId: Long get() = item.uid.hashCode().toLong()
     }
 
@@ -1124,6 +1249,10 @@ object TodoWidgetKeys {
     val REFRESHING_UNTIL_KEY = longPreferencesKey("widget_refreshing_until")
     /** Item limit left behind by an update that came out too large (see TodoWidget.publish); absent normally. */
     val ROW_LIMIT_KEY = intPreferencesKey("widget_row_limit")
+    /** When the lists were last read. Absent until the first read after an update of the app. */
+    val LAST_SYNC_KEY = longPreferencesKey("widget_last_sync")
+    /** True when the last read failed: what is shown is from [LAST_SYNC_KEY]. */
+    val SYNC_FAILED_KEY = booleanPreferencesKey("widget_sync_failed")
 }
 
 fun pendingToggleKey(entityId: String, itemUid: String): String = "$entityId|$itemUid"

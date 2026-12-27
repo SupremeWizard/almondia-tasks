@@ -483,6 +483,11 @@ class ScreenshotTest {
     fun t29_widgetNoTitleDark() =
         widgetShot("29_widget_notitle_dark", ThemeMode.DARK, WidgetSettings.Layout.AGENDA, showTitle = false)
 
+    /** The last read failed: the header says from when the lists are. */
+    @Test
+    fun t29a_widgetCantUpdateDark() =
+        widgetShot("29a_widget_cant_update_dark", ThemeMode.DARK, WidgetSettings.Layout.BY_LIST, syncFailed = true)
+
     // --- Row elements in a custom order ---
 
     @Test
@@ -646,8 +651,9 @@ class ScreenshotTest {
                 Log.i(TAG, "checkbox tap: ladder row not on the widget FAIL")
             } else {
                 val density = context.resources.displayMetrics.density
-                // Checkbox first (default order): 14 dp widget padding, then the middle of its 36 dp box.
-                val x = widgetLeft + ((14 + 18) * density).toInt()
+                // Checkbox first (default order): 14 dp widget padding, 6 dp card padding, then the middle of its
+                // 36 dp box.
+                val x = widgetLeft + ((14 + 6 + 18) * density).toInt()
                 val before = ladder().isCompleted
                 val openBefore = store.getItems(home).count { !it.isCompleted }
                 val delivered = device.click(x, box.centerY())
@@ -1570,6 +1576,7 @@ class ScreenshotTest {
         rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER,
         listsOverride: List<WidgetListData>? = null,
         keepRowLimit: Boolean = false,
+        syncFailed: Boolean = false,
         afterCapture: ((android.view.View) -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
@@ -1612,6 +1619,8 @@ class ScreenshotTest {
                     prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] = idText
                     prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = false
                     prefs[TodoWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis()
+                    prefs[TodoWidgetKeys.LAST_SYNC_KEY] = System.currentTimeMillis() - 25 * 60_000L
+                    prefs[TodoWidgetKeys.SYNC_FAILED_KEY] = syncFailed
                     if (!keepRowLimit) prefs.remove(TodoWidgetKeys.ROW_LIMIT_KEY)
                 }
                 TodoWidget().publish(context, glanceId)
@@ -1622,7 +1631,9 @@ class ScreenshotTest {
                     TodoWidgetKeys.SETTINGS_JSON_KEY to settingsJson,
                     TodoWidgetKeys.APP_WIDGET_ID_KEY to idText,
                     TodoWidgetKeys.SERVER_REMOVED_KEY to false,
-                    TodoWidgetKeys.RENDER_STAMP_KEY to System.currentTimeMillis()
+                    TodoWidgetKeys.RENDER_STAMP_KEY to System.currentTimeMillis(),
+                    TodoWidgetKeys.LAST_SYNC_KEY to System.currentTimeMillis() - 25 * 60_000L,
+                    TodoWidgetKeys.SYNC_FAILED_KEY to syncFailed
                 )
                 TodoWidget().compose(context, options = options, size = size, state = state)
             }
@@ -1672,6 +1683,15 @@ class ScreenshotTest {
                 val rows = Regex("adapterCount=(\\d+)").find(tree)?.groupValues?.get(1)
                 val failed = tree.contains("Can't show content")
                 Log.i(TAG, "widget render $name: rows=$rows errorView=$failed " + if (rows != null && !failed) "PASS" else "FAIL")
+                // The shared look: the header says when the lists were read, the counters carry on, and the
+                // picture calendar and warning signs of the old rows are gone.
+                val line = if (syncFailed) "Can't update, from " else "Updated "
+                val look = mapOf(
+                    "update line" to (!showTitle || tree.contains("\"$line")),
+                    "counters" to tree.contains(" open\""),
+                    "no picture signs" to (!tree.contains("\uD83D\uDCC5") && !tree.contains("\u26A0"))
+                )
+                Log.i(TAG, "widget look $name: $look " + if (look.values.all { it }) "PASS" else "FAIL")
             }
             hosted?.let { afterCapture?.invoke(it) }
         }
@@ -1759,7 +1779,7 @@ class ScreenshotTest {
         if (view is android.widget.AdapterView<*>) append(" adapterCount=").append(view.adapter?.count)
         if (view is android.widget.TextView) append(" \"").append(view.text.take(80)).append("\"")
         append("\n")
-        if (view is ViewGroup && depth < 14) {
+        if (view is ViewGroup && depth < 26) {
             for (i in 0 until view.childCount) append(dumpTree(view.getChildAt(i), depth + 1))
         }
     }

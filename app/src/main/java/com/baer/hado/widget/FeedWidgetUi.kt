@@ -313,10 +313,14 @@ internal fun fetchDay(store: FeedStore, kind: FeedKind): LocalDate? = store.fetc
  */
 internal fun updatedLine(context: Context, store: FeedStore, kind: FeedKind): String? {
     val at = store.fetchedAt(kind).takeIf { it > 0 } ?: return null
-    val time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
-    val text = DateTimeFormatter.ofPattern("MMM d").format(time) + ", " +
-        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(time)
     return context.getString(
-        if (store.status(kind) == FeedStatus.OK) R.string.feed_updated else R.string.feed_stale, text
+        if (store.status(kind) == FeedStatus.OK) R.string.feed_updated else R.string.feed_stale, feedTimeText(at)
     )
+}
+
+/** "Dec 24, 8:15 AM" for a moment in time, the way every widget's header writes it. */
+internal fun feedTimeText(at: Long): String {
+    val time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+    return DateTimeFormatter.ofPattern("MMM d").format(time) + ", " +
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(time)
 }

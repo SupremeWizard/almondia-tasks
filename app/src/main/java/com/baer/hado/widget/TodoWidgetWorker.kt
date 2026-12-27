@@ -73,8 +73,11 @@ class TodoWidgetWorker @AssistedInject constructor(
             }
             if (allLists == null) {
                 anyFetchFailed = true
-                // The read failed; what is shown stays, and the refresh button comes back.
-                TodoWidget.stopSpinner(context, listOf(glanceId))
+                // The read failed; what is shown stays, the header says from when it is, and the refresh
+                // button comes back.
+                updateAppWidgetState(context, glanceId) { prefs -> prefs[TodoWidgetKeys.SYNC_FAILED_KEY] = true }
+                RefreshSpinner.stop(context, glanceId, TodoWidgetKeys.REFRESHING_UNTIL_KEY)
+                TodoWidget().publish(context, glanceId)
                 continue
             }
 
@@ -83,6 +86,8 @@ class TodoWidgetWorker @AssistedInject constructor(
                 prefs[TodoWidgetKeys.SETTINGS_JSON_KEY] = gson.toJson(settings)
                 prefs[TodoWidgetKeys.APP_WIDGET_ID_KEY] = appWidgetId.toString()
                 prefs[TodoWidgetKeys.SERVER_REMOVED_KEY] = localLists == null && accountId == null
+                prefs[TodoWidgetKeys.LAST_SYNC_KEY] = System.currentTimeMillis()
+                prefs[TodoWidgetKeys.SYNC_FAILED_KEY] = false
             }
             RefreshSpinner.stop(context, glanceId, TodoWidgetKeys.REFRESHING_UNTIL_KEY)
             TodoWidget().publish(context, glanceId)

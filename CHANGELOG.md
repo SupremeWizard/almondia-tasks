@@ -5,6 +5,18 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-26
+
+### Changed
+- The ToDo widget has the look of the People and Money widgets: the same backdrop and colors, each group (Overdue, Today, a list) on a card with an icon beside its heading, and each list's icon on a tile in the list's own color
+- The header says when the lists were last read ("Updated Dec 26, 7:05 PM"), or "Can't update, from ..." when the last read failed and the lists shown are older. It appears after the first refresh on this version
+- The counters (overdue, today, open) are on a row of their own, as pills with icons
+- A due date is drawn without the picture calendar: a red pill when the item is late, a pill for a time of day, plain words for a day. An item under Today or Tomorrow no longer repeats that day on its row. In the by-list layout a list's heading says how many of its items are open
+- Late items are marked by the red pill and the red Overdue heading; their rows no longer have a red wash
+
+### Notes
+- Every ToDo widget setting works as before: row order, compact mode, font size, both layouts, the hidden title, background opacity (now applied to the backdrop; the cards stay solid)
+
 ## [1.8.1] - 2026-12-26
 
 ### Added
