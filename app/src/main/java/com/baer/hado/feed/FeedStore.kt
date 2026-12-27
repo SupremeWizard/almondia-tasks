@@ -84,6 +84,66 @@ class FeedStore(private val context: Context) {
         get() = prefs.getBoolean("hide_amounts", false)
         set(value) = prefs.edit().putBoolean("hide_amounts", value).apply()
 
+    /** How the People widget shows its feed. A choice that was never made reads as its default. */
+    var peopleLook: PeopleLook
+        get() = PeopleLook(
+            ask = prefs.getBoolean("people_ask", true),
+            owe = prefs.getBoolean("people_owe", true),
+            reply = prefs.getBoolean("people_reply", true),
+            know = prefs.getBoolean("people_know", true),
+            privateCount = prefs.getBoolean("people_private", true),
+            maxPeople = prefs.getInt("people_max_people", 0),
+            maxLines = prefs.getInt("people_max_lines", 0),
+            textSize = textSize(prefs.getString("people_text", null)),
+            background = prefs.getFloat("people_background", 1f).coerceIn(0f, 1f)
+        )
+        set(look) = prefs.edit()
+            .putBoolean("people_ask", look.ask)
+            .putBoolean("people_owe", look.owe)
+            .putBoolean("people_reply", look.reply)
+            .putBoolean("people_know", look.know)
+            .putBoolean("people_private", look.privateCount)
+            .putInt("people_max_people", look.maxPeople)
+            .putInt("people_max_lines", look.maxLines)
+            .putString("people_text", look.textSize.name)
+            .putFloat("people_background", look.background)
+            .apply()
+
+    /** How the Money widget shows its feed. Part names are Money's own, so an unknown one is skipped. */
+    var moneyLook: MoneyLook
+        get() = MoneyLook(
+            order = parts(prefs.getString("money_order", null)).ifEmpty { MoneyPart.entries },
+            off = parts(prefs.getString("money_off", null)).toSet(),
+            first = parts(prefs.getString("money_first", null)).firstOrNull(),
+            transfers = prefs.getBoolean("money_transfers", true),
+            onTheWay = prefs.getBoolean("money_on_the_way", true),
+            checks = prefs.getBoolean("money_checks", true),
+            coming = prefs.getBoolean("money_coming", true),
+            comingDays = prefs.getInt("money_coming_days", 0),
+            checkButtons = prefs.getBoolean("money_check_buttons", true),
+            textSize = textSize(prefs.getString("money_text", null)),
+            background = prefs.getFloat("money_background", 1f).coerceIn(0f, 1f)
+        )
+        set(look) = prefs.edit()
+            .putString("money_order", look.fullOrder.joinToString(",") { it.key })
+            .putString("money_off", look.off.joinToString(",") { it.key })
+            .putString("money_first", look.first?.key.orEmpty())
+            .putBoolean("money_transfers", look.transfers)
+            .putBoolean("money_on_the_way", look.onTheWay)
+            .putBoolean("money_checks", look.checks)
+            .putBoolean("money_coming", look.coming)
+            .putInt("money_coming_days", look.comingDays)
+            .putBoolean("money_check_buttons", look.checkButtons)
+            .putString("money_text", look.textSize.name)
+            .putFloat("money_background", look.background)
+            .apply()
+
+    private fun textSize(saved: String?): FeedTextSize =
+        FeedTextSize.entries.firstOrNull { it.name == saved } ?: FeedTextSize.MEDIUM
+
+    private fun parts(saved: String?): List<MoneyPart> =
+        saved.orEmpty().split(',').mapNotNull { key -> MoneyPart.entries.firstOrNull { it.key == key } }.distinct()
+
     private fun defaultAddress(kind: FeedKind): String =
         FeedAddress.sibling(TokenManager(context).accounts.firstNotNullOfOrNull { it.serverUrl }, kind.host).orEmpty()
 

@@ -57,9 +57,11 @@ import androidx.compose.ui.unit.dp
 import com.baer.hado.R
 import com.baer.hado.feed.FeedAddress
 import com.baer.hado.feed.FeedKind
+import com.baer.hado.feed.FeedParser
 import com.baer.hado.feed.FeedStatus
 import com.baer.hado.feed.FeedStore
 import com.baer.hado.ui.components.LocalSettingsHighlight
+import com.baer.hado.ui.components.SettingsDivider
 import com.baer.hado.ui.components.SettingsGroup
 import com.baer.hado.ui.components.SettingsLogo
 import com.baer.hado.ui.components.SettingsPageChips
@@ -170,6 +172,21 @@ private fun FeedSettingsScreen(kind: FeedKind, initialPage: SettingsPageId?, ini
         }
     }
     fun showing(wanted: SettingsPageId) = query.isBlank() && page == wanted
+
+    // The widget's own choices: saved and drawn at once, there is no Save button for them.
+    var peopleLook by remember { mutableStateOf(store.peopleLook) }
+    var moneyLook by remember { mutableStateOf(store.moneyLook) }
+    val keptByMoney = remember { store.json(FeedKind.MONEY)?.let(FeedParser::money)?.hidden.orEmpty() }
+    fun savePeople(look: com.baer.hado.feed.PeopleLook) {
+        peopleLook = look
+        store.peopleLook = look
+        FeedWidgets.requestRedraw(context, FeedKind.PEOPLE)
+    }
+    fun saveMoney(look: com.baer.hado.feed.MoneyLook, firstTabChanged: Boolean = false) {
+        moneyLook = look
+        store.moneyLook = look
+        if (firstTabChanged) FeedWidgets.resetMoneyTabs(context) else FeedWidgets.requestRedraw(context, FeedKind.MONEY)
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -301,8 +318,34 @@ private fun FeedSettingsScreen(kind: FeedKind, initialPage: SettingsPageId?, ini
                 }
             }
             }
+            if (kind == FeedKind.PEOPLE && showing(SettingsPageId.PEOPLE_CONTENT)) {
+                PeopleContentPage(peopleLook) { savePeople(it) }
+            }
+            if (kind == FeedKind.PEOPLE && showing(SettingsPageId.PEOPLE_LOOK)) {
+                SettingsGroup(title = stringResource(R.string.feed_display)) {
+                    FeedLookRows(
+                        textSize = peopleLook.textSize,
+                        background = peopleLook.background,
+                        onTextSize = { savePeople(peopleLook.copy(textSize = it)) },
+                        onBackground = { if (it != peopleLook.background) savePeople(peopleLook.copy(background = it)) }
+                    )
+                }
+            }
+            if (kind == FeedKind.MONEY && showing(SettingsPageId.MONEY_VIEWS)) {
+                MoneyViewsPage(moneyLook, keptByMoney) { look, firstTabChanged -> saveMoney(look, firstTabChanged) }
+            }
+            if (kind == FeedKind.MONEY && showing(SettingsPageId.MONEY_HOME)) {
+                MoneyHomePage(moneyLook) { saveMoney(it) }
+            }
             if (kind == FeedKind.MONEY && showing(SettingsPageId.MONEY_LOOK)) {
                 SettingsGroup(title = stringResource(R.string.feed_display)) {
+                    FeedLookRows(
+                        textSize = moneyLook.textSize,
+                        background = moneyLook.background,
+                        onTextSize = { saveMoney(moneyLook.copy(textSize = it)) },
+                        onBackground = { if (it != moneyLook.background) saveMoney(moneyLook.copy(background = it)) }
+                    )
+                    SettingsDivider()
                     SettingsSwitchRow(
                         title = stringResource(R.string.money_hide_amounts),
                         summary = stringResource(R.string.money_hide_amounts_desc),

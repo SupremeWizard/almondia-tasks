@@ -58,6 +58,7 @@ import com.baer.hado.feed.HomeFeed
 import com.baer.hado.feed.HomeRow
 import com.baer.hado.feed.HomeTransfer
 import com.baer.hado.feed.MoneyFormat
+import com.baer.hado.feed.MoneyLook
 import com.baer.hado.feed.MoneyPart
 import com.baer.hado.feed.PortfolioFeed
 import com.baer.hado.feed.PositionFeed
@@ -72,17 +73,24 @@ enum class MoneyView(val part: MoneyPart) {
     HOME(MoneyPart.HOME), NET_WORTH(MoneyPart.WORTH), PORTFOLIO(MoneyPart.PORTFOLIO), CARDS(MoneyPart.CARDS);
 
     companion object {
-        /** The tabs for an answer that keeps [hidden] from this person, in their usual order. */
-        fun shown(hidden: Set<MoneyPart>): List<MoneyView> = entries.filter { it.part !in hidden }
+        /**
+         * The tabs for an answer that keeps [hidden] from this person, in the person's own order and without the
+         * tabs the person switched off ([look]); in the usual order when nothing was chosen.
+         */
+        fun shown(hidden: Set<MoneyPart>, look: MoneyLook = MoneyLook()): List<MoneyView> =
+            look.tabs(hidden).map { part -> entries.first { it.part == part } }
 
         /**
-         * The view to draw: the tab that was picked, if this person may still see it; else Home, as in Money
-         * itself, once Money sends it; else the first tab there is. Null when Money shows this person nothing.
+         * The view to draw: the tab that was tapped, if it is still shown; else the first tab the person chose
+         * in the settings; else, with the tabs in their usual order, Home as in Money itself once Money sends
+         * it; else the first tab there is. Null when Money shows this person nothing.
          */
-        fun pick(saved: String?, hasHome: Boolean, hidden: Set<MoneyPart>): MoneyView? {
-            val shown = shown(hidden)
+        fun pick(saved: String?, hasHome: Boolean, hidden: Set<MoneyPart>, look: MoneyLook = MoneyLook()): MoneyView? {
+            val shown = shown(hidden, look)
+            val usual = if (look.fullOrder == MoneyPart.entries) (if (hasHome) HOME else NET_WORTH).takeIf { it in shown } else null
             return shown.firstOrNull { it.name == saved }
-                ?: (if (hasHome) HOME else NET_WORTH).takeIf { it in shown }
+                ?: shown.firstOrNull { it.part == look.first }
+                ?: usual
                 ?: shown.firstOrNull()
         }
     }
@@ -92,7 +100,7 @@ enum class MoneyView(val part: MoneyPart) {
 class MoneyWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
-        FeedWidgetTheme { Content() }
+        FeedWidgetTheme(FeedKind.MONEY) { Content() }
     }
 
     @Composable
@@ -106,8 +114,9 @@ class MoneyWidget : GlanceAppWidget() {
         val feed = store.json(FeedKind.MONEY)?.let(FeedParser::money)
         val hidden = store.hideAmounts
         val hiddenParts = feed?.hidden.orEmpty()
-        val tabs = MoneyView.shown(hiddenParts)
-        val view = MoneyView.pick(saved, feed?.home != null, hiddenParts)
+        val look = store.moneyLook
+        val tabs = MoneyView.shown(hiddenParts, look)
+        val view = MoneyView.pick(saved, feed?.home != null, hiddenParts, look)
         val wide = feedWidgetWidthDp() >= WIDE_TABS_DP
         FeedWidgetFrame {
             FeedHeader(
@@ -151,7 +160,7 @@ class MoneyWidget : GlanceAppWidget() {
                 when (view) {
                     MoneyView.HOME -> feed.home?.let {
                         Home(
-                            it, hidden, openPage(address, "/"),
+                            it, hidden, look, openPage(address, "/"),
                             openPage(address, FeedAddress.ADD_CHECK), openPage(address, FeedAddress.CHECK_PHOTO)
                         )
                     } ?: FeedMessage(
@@ -280,18 +289,21 @@ class MoneyWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Home(home: HomeFeed, hidden: Boolean, open: Action, addCheck: Action, checkPhoto: Action) {
+    private fun Home(home: HomeFeed, hidden: Boolean, look: MoneyLook, open: Action, addCheck: Action, checkPhoto: Action) {
         val context = LocalContext.current
         val colors = LocalFeedColors.current
         val weekDay = DateTimeFormatter.ofPattern("EEE, MMM d")
         val shortDay = DateTimeFormatter.ofPattern("MMM d")
         val checks = home.checks
+        // The person's own choices: sections that are switched off, and how far ahead Coming up looks.
+        val checkButtons = checks != null && look.checkButtons
+        val coming = look.coming(home.coming, LocalDate.now())
         LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
             item { HomeHero(home, hidden, shortDay, open) }
-            if (checks != null || home.attention > 0) {
+            if (checkButtons || home.attention > 0) {
                 item {
                     Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                        if (checks != null) {
+                        if (checkButtons) {
                             FeedChip(
                                 R.drawable.ic_line_plus, context.getString(R.string.money_check_add), colors.selected, colors.onSelected,
                                 GlanceModifier.defaultWeight(), addCheck
@@ -303,7 +315,7 @@ class MoneyWidget : GlanceAppWidget() {
                             )
                         }
                         if (home.attention > 0) {
-                            if (checks != null) Spacer(GlanceModifier.width(6.dp))
+                            if (checkButtons) Spacer(GlanceModifier.width(6.dp))
                             FeedChip(
                                 R.drawable.ic_line_alert,
                                 context.resources.getQuantityString(R.plurals.money_home_look, home.attention, home.attention),
@@ -313,7 +325,7 @@ class MoneyWidget : GlanceAppWidget() {
                     }
                 }
             }
-            if (home.transfers.isNotEmpty()) {
+            if (look.transfers && home.transfers.isNotEmpty()) {
                 item {
                     Column(modifier = GlanceModifier.fillMaxWidth()) {
                         FeedHeading(R.drawable.ic_line_transfer, context.getString(R.string.money_home_transfers))
@@ -321,7 +333,7 @@ class MoneyWidget : GlanceAppWidget() {
                     }
                 }
             }
-            if (home.onTheWay.isNotEmpty()) {
+            if (look.onTheWay && home.onTheWay.isNotEmpty()) {
                 item {
                     Column(modifier = GlanceModifier.fillMaxWidth()) {
                         FeedHeading(R.drawable.ic_line_transfer, context.getString(R.string.money_home_on_the_way))
@@ -330,7 +342,7 @@ class MoneyWidget : GlanceAppWidget() {
                 }
             }
             // Checks before the payments ahead, as on Money's own Home: that list can be long.
-            if (checks != null) {
+            if (look.checks && checks != null) {
                 item {
                     Column(modifier = GlanceModifier.fillMaxWidth()) {
                         FeedHeading(
@@ -354,21 +366,21 @@ class MoneyWidget : GlanceAppWidget() {
                     }
                 }
             }
-            item {
+            if (look.coming) item {
                 Column(modifier = GlanceModifier.fillMaxWidth()) {
                     FeedHeading(
                         R.drawable.ic_line_calendar, context.getString(R.string.money_home_coming),
                         // Says what the small number under each amount is.
-                        if (!hidden && home.coming.any { it.balance != null }) context.getString(R.string.money_home_balance_after) else null
+                        if (!hidden && coming.any { it.balance != null }) context.getString(R.string.money_home_balance_after) else null
                     )
                     FeedCard {
-                        if (home.coming.isEmpty()) {
+                        if (coming.isEmpty()) {
                             FeedText(
                                 context.getString(R.string.money_home_nothing), 13.sp, colors.muted,
                                 modifier = GlanceModifier.fillMaxWidth().clickable(open).padding(vertical = 4.dp)
                             )
                         } else {
-                            FeedRows(comingByDay(home.coming)) { entry ->
+                            FeedRows(comingByDay(coming)) { entry ->
                                 val row = entry.row
                                 if (row == null) {
                                     FeedText(
@@ -380,7 +392,8 @@ class MoneyWidget : GlanceAppWidget() {
                                 }
                             }
                         }
-                        if (home.more > 0) More(home.more, open)
+                        // Rows past the person's own number of days are left out on purpose, so not counted as more.
+                        if (home.more > 0 && coming.size == home.coming.size) More(home.more, open)
                     }
                 }
             }
