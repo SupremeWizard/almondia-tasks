@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - A tap on the People or Money widget opens the page in a window of this app, drawn by the phone's browser with its own sign-in, and Back returns to the home screen. Before, it opened the browser or the installed web app
 
+### Fixed
+- The app remembered who was signed in for good. After someone else signed in on the same phone, "Me" could still mean the person before. Every sign-in and sign-out now forgets it, it is asked again once a day, and it is no longer part of a phone backup
+
 ### Notes
 - An item with no Created line counts as the first owner's, as in the Tasks & Reminders card. A list that can't hold notes has no place for a name, so its page in the app shows everything
 - When the app can't match the signed-in Home Assistant user to a person, everything shows as before

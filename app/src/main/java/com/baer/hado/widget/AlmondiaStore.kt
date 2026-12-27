@@ -18,7 +18,7 @@ import com.google.gson.reflect.TypeToken
  */
 object AlmondiaStore {
     private const val PREFS = "almondia_data"
-    private const val IDENTITY_RETRY_MS = 6 * 60 * 60 * 1000L
+    private const val ME_FRESH_MS = 24 * 60 * 60 * 1000L
     private val gson = Gson()
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -49,19 +49,37 @@ object AlmondiaStore {
     }
 
     /**
-     * Looks up the signed-in HA user once per server (websocket auth/current_user) and remembers it.
-     * Blocking; call from a background thread. A failed lookup is retried on the next refresh.
+     * Looks up the signed-in HA user (websocket auth/current_user) and remembers it for a day, so a phone
+     * that was signed in as someone else before does not keep showing that person's items. Blocking; call
+     * from a background thread. A failed lookup keeps the last answer and is retried on the next refresh.
      */
     fun resolveMeIfNeeded(context: Context, httpClient: WidgetHttpClient) {
         val accountId = httpClient.accountId ?: return
-        val k = key(accountId, "me_user_id")
-        if (prefs(context).getString(k, null) != null) return
+        if (meIsFresh(context, accountId)) return
         try {
             val user = httpClient.getCurrentUserInfo() ?: return
-            prefs(context).edit().putString(k, user.id).apply()
+            prefs(context).edit()
+                .putString(key(accountId, "me_user_id"), user.id)
+                .putLong(key(accountId, "me_checked_at"), System.currentTimeMillis())
+                .apply()
         } catch (e: Exception) {
             Log.w("HAdo", "Could not resolve the signed-in HA user", e)
         }
+    }
+
+    /** True when who is signed in was asked and answered within the last day. */
+    private fun meIsFresh(context: Context, accountId: String?): Boolean {
+        if (prefs(context).getString(key(accountId, "me_user_id"), null) == null) return false
+        val age = System.currentTimeMillis() - prefs(context).getLong(key(accountId, "me_checked_at"), 0L)
+        return age in 0 until ME_FRESH_MS
+    }
+
+    /** Called on every sign-in and sign-out: the next refresh asks who is signed in now. */
+    fun forgetMe(context: Context, accountId: String?) {
+        prefs(context).edit()
+            .remove(key(accountId, "me_user_id"))
+            .remove(key(accountId, "me_checked_at"))
+            .apply()
     }
 
     /** The widget owner's person entity id: matched through the HA user, else the person picked in settings. */
@@ -92,17 +110,14 @@ object AlmondiaStore {
         )
 
     /**
-     * Makes sure the persons and the signed-in user are known, for a phone with no ToDo widget to fetch
-     * them. Blocking; call from a background thread. Returns true when something new was stored.
+     * Makes sure the persons and the signed-in user are known and not out of date, for a page opened before
+     * a widget refresh (or on a phone with no ToDo widget). Blocking; call from a background thread.
+     * Returns true when the signed-in person turned out to be another one than remembered.
      */
     fun ensureIdentity(context: Context, httpClient: WidgetHttpClient): Boolean {
         val accountId = httpClient.accountId ?: return false
-        if (mePersonId(context, accountId) != null) return false
-        // Someone Home Assistant links to no person stays unknown, so don't ask on every page.
-        val checkedKey = key(accountId, "identity_checked_at")
-        val now = System.currentTimeMillis()
-        if (now - prefs(context).getLong(checkedKey, 0L) < IDENTITY_RETRY_MS) return false
-        prefs(context).edit().putLong(checkedKey, now).apply()
+        if (meIsFresh(context, accountId) && persons(context, accountId).isNotEmpty()) return false
+        val before = mePersonId(context, accountId)
         return try {
             val json = httpClient.get("api/states")?.use { resp ->
                 if (!resp.isSuccessful) null else resp.body?.string()
@@ -110,7 +125,7 @@ object AlmondiaStore {
             val states: List<SimpleState> = gson.fromJson(json, object : TypeToken<List<SimpleState>>() {}.type)
             saveFromStates(context, accountId, states)
             resolveMeIfNeeded(context, httpClient)
-            mePersonId(context, accountId) != null
+            mePersonId(context, accountId) != before
         } catch (e: Exception) {
             Log.w("HAdo", "Could not read the persons", e)
             false

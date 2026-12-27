@@ -1,6 +1,7 @@
 package com.baer.hado.data.local
 
 import android.content.Context
+import com.baer.hado.widget.AlmondiaStore
 import android.net.Uri
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -16,6 +17,8 @@ class TokenManager @Inject constructor(
     private val masterKey = MasterKey.Builder(context)
         .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
         .build()
+
+    private val appContext: Context = context.applicationContext ?: context
 
     private val prefs = EncryptedSharedPreferences.create(
         context,
@@ -140,6 +143,8 @@ class TokenManager @Inject constructor(
         }
         account.serverUrl = url
         account.setTokens(accessToken, refreshToken, expiresAtMillis)
+        // Someone else may have signed in to the same server; who it is gets looked up again.
+        AlmondiaStore.forgetMe(appContext, id)
         activeAccountId = id
         return id
     }
@@ -152,6 +157,7 @@ class TokenManager @Inject constructor(
             return true
         }
         Account(id).clear()
+        AlmondiaStore.forgetMe(appContext, id)
         prefs.edit().putString(KEY_ACCOUNT_IDS, remaining.joinToString(",")).apply()
         if (prefs.getString(KEY_ACTIVE_ACCOUNT, null) == id) {
             activeAccountId = remaining.first()
@@ -186,6 +192,7 @@ class TokenManager @Inject constructor(
     }
 
     fun clearAll() {
+        (accountIds + PRIMARY_ACCOUNT_ID).distinct().forEach { AlmondiaStore.forgetMe(appContext, it) }
         prefs.edit().clear().apply()
     }
 

@@ -474,6 +474,30 @@ class ScreenshotTest {
         }
     }
 
+    /** A phone that changes hands: signing out, or in again, forgets who was signed in before. */
+    @Test
+    fun t19_signInForgetsThePersonBefore() = safely("19_person_forgotten") {
+        val store = com.baer.hado.widget.AlmondiaStore
+        val tokens = TokenManager(context)
+        try {
+            signedInAs("person.amit", shared = null) {
+                val before = store.mePersonId(context, null)
+                tokens.clearAll()
+                val after = store.mePersonId(context, null)
+                settingsCheck("signing out forgets who was signed in ($before, then $after)", before == "person.amit" && after == null)
+            }
+            signedInAs("person.amit", shared = null) {
+                val before = store.mePersonId(context, null)
+                tokens.addOrUpdateAccount("https://home.example.com", "not-a-token", null, 0L)
+                val after = store.mePersonId(context, null)
+                settingsCheck("a new sign-in forgets who was signed in ($before, then $after)", before == "person.amit" && after == null)
+            }
+        } finally {
+            tokens.clearAll()
+            tokens.isDemoMode = true
+        }
+    }
+
     /** The ToDo widget set to Me: one's own items, and all of a shared list. */
     @Test
     fun t18_widgetMineAndShared() = signedInAs("person.sharon", shared = setOf(listId(GROCERIES_LIST))) {
