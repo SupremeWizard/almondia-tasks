@@ -1,6 +1,9 @@
 package com.baer.hado.notifications
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,6 +12,7 @@ import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.getSystemService
 import com.baer.hado.R
 import com.baer.hado.ui.MainActivity
 
@@ -30,12 +34,20 @@ object OverdueNotifier {
     private const val REQUEST_SNOOZE = 2_000
     private const val REQUEST_DONE = 3_000
 
+    /** Alerts taken away since they were last shown. */
+    private val removed = mutableSetOf<Int>()
+
     fun notify(context: Context, items: List<OverdueNotificationItem>) {
         if (items.isEmpty()) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) return
 
+        synchronized(removed) { show(context, items) }
+    }
+
+    @SuppressLint("MissingPermission") // Checked by notify().
+    private fun show(context: Context, items: List<OverdueNotificationItem>) {
         val manager = NotificationManagerCompat.from(context)
         items.forEach { item ->
             val notification = NotificationCompat.Builder(context, OverdueNotificationChannel.CHANNEL_ID)
@@ -68,31 +80,62 @@ object OverdueNotifier {
                 )
                 .build()
 
+            removed.remove(item.notificationId)
             manager.notify(item.notificationId, notification)
         }
 
-        val summary = NotificationCompat.Builder(context, OverdueNotificationChannel.CHANNEL_ID)
+        val shown = shownAlertIds(context) + items.map { it.notificationId }
+        manager.notify(SUMMARY_NOTIFICATION_ID, summary(context, shown.size, quiet = false))
+    }
+
+    /** The header Android folds the alerts under. [quiet] when it only changes its count. */
+    private fun summary(context: Context, count: Int, quiet: Boolean): Notification =
+        NotificationCompat.Builder(context, OverdueNotificationChannel.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(context.getString(R.string.notification_summary_title))
             .setContentText(
                 context.getString(
                     R.string.notification_summary_text,
-                    items.size
+                    count
                 )
             )
             .setContentIntent(createContentIntent(context, REQUEST_CONTENT))
             .setAutoCancel(true)
             .setGroup(GROUP_KEY)
             .setGroupSummary(true)
+            .setOnlyAlertOnce(quiet)
             .build()
 
-        manager.notify(SUMMARY_NOTIFICATION_ID, summary)
+    /**
+     * Takes one alert away and leaves the others. Android removes every alert of a group together with its
+     * header, so the header goes only with the last alert, and otherwise just changes its count.
+     */
+    fun cancel(context: Context, notificationId: Int) = cancelAll(context, setOf(notificationId))
+
+    /** [cancel] for several alerts at once; ones that are not showing are skipped. */
+    fun cancelAll(context: Context, notificationIds: Set<Int>) {
+        val manager = NotificationManagerCompat.from(context)
+        synchronized(removed) {
+            val going = shownAlertIds(context).filter { it in notificationIds }
+            going.forEach(manager::cancel)
+            removed.addAll(going)
+            val left = shownAlertIds(context)
+            if (left.isEmpty()) {
+                manager.cancel(SUMMARY_NOTIFICATION_ID)
+            } else if (going.isNotEmpty() && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED
+            ) {
+                manager.notify(SUMMARY_NOTIFICATION_ID, summary(context, left.size, quiet = true))
+            }
+        }
     }
 
-    fun cancel(context: Context, notificationId: Int) {
-        val manager = NotificationManagerCompat.from(context)
-        manager.cancel(notificationId)
-        manager.cancel(SUMMARY_NOTIFICATION_ID)
+    /** The item alerts showing now. Android can still list one for a moment after it was taken away. */
+    private fun shownAlertIds(context: Context): Set<Int> {
+        val active = context.getSystemService<NotificationManager>()?.activeNotifications.orEmpty()
+        return active.filter { it.notification.group == GROUP_KEY && it.id != SUMMARY_NOTIFICATION_ID }
+            .map { it.id }
+            .filterTo(mutableSetOf()) { it !in removed }
     }
 
     private fun createContentIntent(context: Context, requestCode: Int): PendingIntent {

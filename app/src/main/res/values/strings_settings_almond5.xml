@@ -92,4 +92,6 @@
         <item quantity="other">%d items of other people aren\'t shown</item>
     </plurals>
     <string name="feed_page_no_browser">No browser on this phone can open the page</string>
+    <string name="settings_leave_to_ha">Leave alerts to Home Assistant</string>
+    <string name="settings_leave_to_ha_desc">When Home Assistant already alerts you about an item, this app stays quiet about it</string>
 </resources>

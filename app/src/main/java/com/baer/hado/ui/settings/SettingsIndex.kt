@@ -60,6 +60,7 @@ object SettingsIndex {
         SettingEntry(SettingsPageId.APP_LISTS, R.string.settings_shared_lists, R.string.settings_shared_lists_desc, "share everyone family deliveries who"),
         SettingEntry(SettingsPageId.APP_LISTS, R.string.section_list_icons, keywords = "icon order hidden hide lists emoji"),
         SettingEntry(SettingsPageId.APP_NOTIFICATIONS, R.string.settings_overdue_notifications, R.string.settings_notifications_supporting, "overdue alert reminder"),
+        SettingEntry(SettingsPageId.APP_NOTIFICATIONS, R.string.settings_leave_to_ha, R.string.settings_leave_to_ha_desc, "duplicate twice double alert"),
         SettingEntry(SettingsPageId.APP_NOTIFICATIONS, R.string.settings_notification_timing, keywords = "notification time when"),
         SettingEntry(SettingsPageId.APP_NOTIFICATIONS, R.string.settings_notification_repeat, keywords = "notification again cadence"),
         SettingEntry(SettingsPageId.APP_NOTIFICATIONS, R.string.settings_notification_lists, keywords = "notification which lists"),

@@ -45,6 +45,11 @@ import com.baer.hado.feed.FeedTextSize
 import com.baer.hado.feed.MoneyLook
 import com.baer.hado.feed.MoneyPart
 import com.baer.hado.feed.PeopleLook
+import com.baer.hado.notifications.OverdueNotificationItem
+import com.baer.hado.notifications.OverdueNotificationScheduler
+import com.baer.hado.notifications.OverdueNotificationSettings
+import com.baer.hado.notifications.OverdueNotificationSettingsManager
+import com.baer.hado.notifications.OverdueNotifier
 import com.baer.hado.ui.MainActivity
 import com.baer.hado.ui.settings.SettingsNav
 import com.baer.hado.ui.settings.SettingsPageId
@@ -559,6 +564,195 @@ class ScreenshotTest {
             }
         } finally {
             icons.edit().apply { icons.all.keys.filter { it.startsWith("ha_icon_") }.forEach { remove(it) } }.commit()
+        }
+    }
+
+    private fun shownAlerts() =
+        context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.toList()
+
+    /** Titles of the item alerts showing, without the header they are folded under. */
+    private fun alertTitles(): Set<String> = shownAlerts()
+        .filter { it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0 }
+        .mapNotNull { it.notification.extras.getCharSequence("android.title")?.toString() }.toSet()
+
+    private fun alertHeader(): String? = shownAlerts()
+        .firstOrNull { it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0 }
+        ?.notification?.extras?.getCharSequence("android.text")?.toString()
+
+    /** Waits until exactly [titles] are showing, then looks again a little later: too many must not go either. */
+    private fun alertsSettleOn(titles: Set<String>): Boolean {
+        val end = System.currentTimeMillis() + 30_000
+        while (alertTitles() != titles && System.currentTimeMillis() < end) Thread.sleep(250)
+        Thread.sleep(2500)
+        return alertTitles() == titles
+    }
+
+    /** Done and Remind later on one alert take that alert away and no other. */
+    @Test
+    fun t21_alertButtonsClearOnlyTheirOwn() = safely("21_alerts") {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val store = LocalTodoStore(context)
+        val home = listId(HOME_LIST)
+        val items = store.getItems(home).filter { !it.isCompleted }.take(3)
+        val names = items.map { it.summary }
+        val alerts = items.mapIndexed { i, item ->
+            OverdueNotificationItem(
+                9100 + i, null, home, HOME_LIST, item.uid, item.summary, item.due.orEmpty(),
+                OverdueNotificationSettings.NotificationTiming.WHEN_OVERDUE
+            )
+        }
+        fun press(name: String, button: Int) = shownAlerts()
+            .first { it.notification.extras.getCharSequence("android.title")?.toString() == name }
+            .notification.actions[button].actionIntent.send()
+        try {
+            manager.cancelAll()
+            OverdueNotifier.notify(context, alerts)
+            settingsCheck("three alerts show", alertsSettleOn(names.toSet()))
+            device.openNotification()
+            settle()
+            capture("21_alerts_before_done")
+            press(names[0], 1)
+            settingsCheck("Done on one alert leaves the other two (${alertTitles().size})", alertsSettleOn(names.drop(1).toSet()))
+            settingsCheck("the header counts the two left (${alertHeader()})", alertHeader()?.startsWith("2 ") == true)
+            capture("21a_alerts_after_done")
+            settingsCheck("Done completes the item", store.getItems(home).first { it.uid == items[0].uid }.isCompleted)
+            press(names[1], 0)
+            settingsCheck("Remind later on one alert leaves the last", alertsSettleOn(setOf(names[2])))
+            settingsCheck("Remind later does not complete the item", !store.getItems(home).first { it.uid == items[1].uid }.isCompleted)
+            press(names[2], 1)
+            settingsCheck("the last alert takes the header along", alertsSettleOn(emptySet()) && alertHeader() == null)
+        } finally {
+            manager.cancelAll()
+            device.pressHome()
+            context.getSharedPreferences("hado_overdue_notification_state", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    /** With a stand-in Home Assistant: the app is quiet about what Home Assistant alerts to, and only about that. */
+    @Test
+    fun t22_alertsLeftToHomeAssistant() = safely("22_alerts_left") {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val tokens = TokenManager(context)
+        val data = context.getSharedPreferences("almondia_data", Context.MODE_PRIVATE)
+        val hourAgo = java.time.OffsetDateTime.now().minusHours(2).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+        val twoDaysAgo = LocalDate.now().minusDays(2).toString()
+        fun item(name: String, due: String, notes: String = "") = mapOf(
+            "uid" to name, "summary" to name, "status" to "needs_action", "due" to due, "description" to notes
+        )
+        val lists = mapOf(
+            "todo.home" to listOf(
+                item("Timed, mine", hourAgo), item("All day, mine", twoDaysAgo),
+                item("Timed, hers", hourAgo, "Created: person.sharon\nAssigned: person.sharon"),
+                item("All day, hers", twoDaysAgo, "Created: person.sharon")
+            ),
+            "todo.deliveries" to listOf(item("A package", twoDaysAgo))
+        )
+        val server = StandInHomeAssistant(gson, lists)
+        fun signIn(userId: String) {
+            data.edit().putString("me_user_id", userId).putLong("me_checked_at", System.currentTimeMillis()).commit()
+            context.getSharedPreferences("hado_overdue_notification_state", Context.MODE_PRIVATE).edit().clear().commit()
+            manager.cancelAll()
+        }
+        fun check(leave: Boolean) {
+            OverdueNotificationSettingsManager.save(context, OverdueNotificationSettings(enabled = true, leaveToHomeAssistant = leave))
+            OverdueNotificationScheduler.reschedule(context)
+        }
+        try {
+            tokens.isDemoMode = false
+            tokens.addOrUpdateAccount(server.url, "not-a-token", null, System.currentTimeMillis() + 3_600_000)
+            signIn("user-1")
+            check(leave = false)
+            settingsCheck("switched off, the app alerts to all of one's items", alertsSettleOn(setOf("Timed, mine", "All day, mine", "A package")))
+            check(leave = true)
+            settingsCheck("left to Home Assistant, only what it leaves out stays (${alertTitles()})", alertsSettleOn(setOf("A package")))
+            signIn("user-2")
+            check(leave = true)
+            settingsCheck("someone Home Assistant sends no morning list to still gets it here (${alertTitles()})", alertsSettleOn(setOf("All day, hers", "A package")))
+            server.automations = "off"
+            signIn("user-1")
+            check(leave = true)
+            settingsCheck("with Home Assistant's reminders off, the app alerts again", alertsSettleOn(setOf("Timed, mine", "All day, mine", "A package")))
+            Log.i(TAG, "alerts now: ${alertTitles()}")
+        } finally {
+            OverdueNotificationSettingsManager.clear(context)
+            OverdueNotificationScheduler.reschedule(context)
+            server.close()
+            manager.cancelAll()
+            tokens.clearAll()
+            tokens.isDemoMode = true
+            data.edit().remove("me_user_id").remove("me_checked_at").remove("persons").remove("ha_alerts_timed").remove("ha_alerts_daily").commit()
+            context.getSharedPreferences("hado_overdue_notification_state", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test
+    fun t23_alertSettings() = mainActivityShot("23_alert_settings", ThemeMode.LIGHT) {
+        try {
+            openSettings()
+            tapOnScreen("Notifications")
+            settle()
+            val row = "Leave alerts to Home Assistant"
+            settingsCheck("the notifications page has the new setting", onScreen(row))
+            tapOnScreen(row)
+            settle()
+            settingsCheck("the new setting is on at first, and a tap switches it off", !OverdueNotificationSettingsManager.load(context).leaveToHomeAssistant)
+            tapOnScreen(row)
+        } finally {
+            OverdueNotificationSettingsManager.clear(context)
+        }
+    }
+
+    /** Answers the two calls the alerts make, on this phone only. */
+    private class StandInHomeAssistant(private val gson: Gson, private val lists: Map<String, List<Map<String, String>>>) {
+        @Volatile var automations = "on"
+        private val socket = java.net.ServerSocket(0, 20, java.net.InetAddress.getByName("127.0.0.1"))
+        val url = "http://127.0.0.1:${socket.localPort}"
+
+        init {
+            kotlin.concurrent.thread(isDaemon = true) {
+                while (!socket.isClosed) {
+                    try { socket.accept().use(::answer) } catch (_: java.io.IOException) { }
+                }
+            }
+        }
+
+        fun close() = socket.close()
+
+        private fun answer(connection: java.net.Socket) {
+            connection.soTimeout = 5000
+            val input = connection.getInputStream().bufferedReader()
+            val path = input.readLine()?.split(" ")?.getOrNull(1) ?: return
+            var length = 0
+            while (true) {
+                val line = input.readLine().orEmpty()
+                if (line.isEmpty()) break
+                if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(":").trim().toInt()
+            }
+            val body = CharArray(length).also { var read = 0; while (read < length) { val n = input.read(it, read, length - read); if (n < 0) break; read += n } }
+            val reply = when {
+                path.startsWith("/api/states") -> gson.toJson(states())
+                path.startsWith("/api/services/todo/get_items") -> {
+                    val list = gson.fromJson(String(body), Map::class.java)["entity_id"].toString()
+                    gson.toJson(mapOf("service_response" to mapOf(list to mapOf("items" to lists[list].orEmpty()))))
+                }
+                else -> null
+            }
+            val bytes = reply.orEmpty().toByteArray()
+            val head = if (reply != null) "200 OK" else "404 Not Found"
+            connection.getOutputStream().apply {
+                write("HTTP/1.1 $head\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                write(bytes)
+                flush()
+            }
+        }
+
+        private fun states(): List<Map<String, Any>> {
+            fun state(id: String, value: String, attributes: Map<String, Any>) = mapOf("entity_id" to id, "state" to value, "attributes" to attributes)
+            return lists.keys.map { state(it, "1", mapOf("friendly_name" to it, "supported_features" to 127)) } +
+                listOf("tasks_dispatch_due_items", "tasks_notify_due_items", "reminders_daily_due_and_overdue_to_do_items")
+                    .map { state("automation.$it", automations, emptyMap()) } +
+                state("person.amit", "home", mapOf("friendly_name" to "Amit", "user_id" to "user-1")) +
+                state("person.sharon", "home", mapOf("friendly_name" to "Sharon", "user_id" to "user-2"))
         }
     }
 

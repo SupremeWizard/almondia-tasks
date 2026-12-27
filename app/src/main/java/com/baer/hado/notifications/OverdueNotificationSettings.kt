@@ -9,7 +9,9 @@ data class OverdueNotificationSettings(
     val enabled: Boolean = false,
     val timing: NotificationTiming = NotificationTiming.WHEN_OVERDUE,
     val cadence: ReminderCadence = ReminderCadence.ONCE,
-    val selectedListIds: Set<String> = emptySet()
+    val selectedListIds: Set<String> = emptySet(),
+    /** The app stays quiet about an item that Home Assistant already alerts this person about. */
+    val leaveToHomeAssistant: Boolean = true
 ) {
     enum class NotificationTiming(@StringRes val labelResId: Int, val leadMinutes: Long) {
         WHEN_OVERDUE(R.string.notification_timing_when_overdue, 0L),
@@ -45,6 +47,7 @@ object OverdueNotificationSettingsManager {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_TIMING = "timing"
     private const val KEY_CADENCE = "cadence"
+    private const val KEY_LEAVE_TO_HA = "leave_to_home_assistant"
     private const val KEY_SELECTED_LIST_IDS = "selected_list_ids"
 
     private fun prefs(context: Context) =
@@ -61,13 +64,15 @@ object OverdueNotificationSettingsManager {
             cadence = preferences.getString(KEY_CADENCE, null)
                 ?.let(::reminderCadenceOrNull)
                 ?: OverdueNotificationSettings.ReminderCadence.ONCE,
-            selectedListIds = preferences.getStringSet(selectedListIdsKey(accountId), emptySet()) ?: emptySet()
+            selectedListIds = preferences.getStringSet(selectedListIdsKey(accountId), emptySet()) ?: emptySet(),
+            leaveToHomeAssistant = preferences.getBoolean(KEY_LEAVE_TO_HA, true)
         )
     }
 
     fun save(context: Context, settings: OverdueNotificationSettings, accountId: String? = null) {
         prefs(context).edit().apply {
             putBoolean(KEY_ENABLED, settings.enabled)
+            putBoolean(KEY_LEAVE_TO_HA, settings.leaveToHomeAssistant)
             putString(KEY_TIMING, settings.timing.name)
             putString(KEY_CADENCE, settings.cadence.name)
             putStringSet(selectedListIdsKey(accountId), settings.selectedListIds)

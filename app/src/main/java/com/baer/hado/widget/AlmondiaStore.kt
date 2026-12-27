@@ -3,6 +3,7 @@ package com.baer.hado.widget
 import android.content.Context
 import android.util.Log
 import com.baer.hado.almondia.CategoryColors
+import com.baer.hado.almondia.HaAlerts
 import com.baer.hado.almondia.Person
 import com.baer.hado.almondia.Persons
 import com.baer.hado.almondia.AssignedFilter
@@ -28,7 +29,10 @@ object AlmondiaStore {
     fun saveFromStates(context: Context, accountId: String?, states: List<SimpleState>) {
         val persons = Persons.fromStates(states)
         val colorsState = states.firstOrNull { it.entity_id == CategoryColors.ENTITY_ID }?.state
+        val alerts = HaAlerts.fromStates(states)
         prefs(context).edit()
+            .putBoolean(key(accountId, "ha_alerts_timed"), alerts.timed)
+            .putBoolean(key(accountId, "ha_alerts_daily"), alerts.daily)
             .putString(key(accountId, "persons"), gson.toJson(persons))
             .putString(key(accountId, "colors"), gson.toJson(CategoryColors.parse(colorsState)))
             .apply()
@@ -40,6 +44,12 @@ object AlmondiaStore {
     } catch (_: Exception) {
         emptyList()
     }
+
+    /** Which to-do reminders Home Assistant sends by itself, as of the last read. */
+    fun haAlerts(context: Context, accountId: String?): HaAlerts = HaAlerts(
+        timed = prefs(context).getBoolean(key(accountId, "ha_alerts_timed"), false),
+        daily = prefs(context).getBoolean(key(accountId, "ha_alerts_daily"), false)
+    )
 
     fun colors(context: Context, accountId: String?): Map<String, String> = try {
         val json = prefs(context).getString(key(accountId, "colors"), null) ?: return emptyMap()

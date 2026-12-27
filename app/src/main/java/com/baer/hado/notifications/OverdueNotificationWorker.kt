@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.TodoItem
+import com.baer.hado.almondia.HaAlerts
 import com.baer.hado.almondia.ParsedTask
 import com.baer.hado.widget.AlmondiaStore
 import com.baer.hado.widget.TodoWidgetWorker
@@ -40,6 +41,7 @@ class OverdueNotificationWorker @AssistedInject constructor(
         var anyFetchFailed = false
         var anyFetchSucceeded = false
         val activeEntries = mutableListOf<NotificationEntry>()
+        val leftToHa = mutableListOf<NotificationEntry>()
         for (accountId in accountIds) {
             val lists = fetchLists(accountId)
             if (lists == null) {
@@ -50,24 +52,32 @@ class OverdueNotificationWorker @AssistedInject constructor(
             val selectedListIds = OverdueNotificationSettingsManager.load(appContext, accountId).selectedListIds
             // The same rule as the list pages: nobody is reminded of an item that is someone else's.
             val personRule = AlmondiaStore.personRule(appContext, accountId)
+            // Read together with the lists above. An item Home Assistant alerts this person about is its to send.
+            val haAlerts = if (accountId != null && settings.leaveToHomeAssistant) {
+                AlmondiaStore.haAlerts(appContext, accountId)
+            } else HaAlerts()
             val zone = java.time.ZoneId.systemDefault()
             lists
                 .filter { selectedListIds.isEmpty() || it.entityId in selectedListIds }
                 .forEach { list ->
                     list.items
                         .filter { !it.isCompleted && !it.due.isNullOrBlank() }
-                        .filter { personRule.shows(ParsedTask.from(list.entityId, list.name, it, zone)) }
-                        .mapTo(activeEntries) { item ->
-                            NotificationEntry(
+                        .forEach { item ->
+                            val task = ParsedTask.from(list.entityId, list.name, item, zone)
+                            if (!personRule.shows(task)) return@forEach
+                            val entry = NotificationEntry(
                                 accountId = accountId,
                                 listId = list.entityId,
                                 listName = list.name,
                                 item = item
                             )
+                            if (haAlerts.covers(task, personRule.me)) leftToHa.add(entry) else activeEntries.add(entry)
                         }
                 }
         }
         if (!anyFetchSucceeded) return Result.retry()
+        // Alerts from before Home Assistant took these over.
+        OverdueNotifier.cancelAll(appContext, leftToHa.mapTo(mutableSetOf()) { notificationIdFor(it, settings) })
         val now = LocalDateTime.now()
 
         // An unreachable server's items are unknown; pruning now would re-send its reminders later.

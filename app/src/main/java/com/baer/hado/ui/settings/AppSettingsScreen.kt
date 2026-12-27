@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Repeat
@@ -541,6 +542,20 @@ fun AppSettingsScreen(
                             OverdueNotificationSettingsManager.save(context, notificationSettings, activeAccountId)
                             OverdueNotificationScheduler.reschedule(context)
                         }
+                    }
+                )
+
+                SettingsDivider()
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_leave_to_ha),
+                    summary = stringResource(R.string.settings_leave_to_ha_desc),
+                    icon = Icons.Outlined.Home,
+                    checked = notificationSettings.leaveToHomeAssistant,
+                    onCheckedChange = { enabled ->
+                        notificationSettings = notificationSettings.copy(leaveToHomeAssistant = enabled)
+                        OverdueNotificationSettingsManager.save(context, notificationSettings, activeAccountId)
+                        OverdueNotificationScheduler.reschedule(context)
                     }
                 )
 
