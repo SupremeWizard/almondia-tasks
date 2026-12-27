@@ -103,9 +103,15 @@ internal suspend fun publishFeedWidget(widget: GlanceAppWidget, context: Context
     widget.update(context, id)
 }
 
-/** The app's theme setting applied to a widget: follows the system, or the wallpaper's scheme for a forced mode. */
+/** How much larger or smaller than usual a widget's text is drawn: the person's text size choice. */
+internal val LocalFeedScale = androidx.compose.runtime.compositionLocalOf { 1f }
+
+/**
+ * The app's theme setting applied to a widget: follows the system, or the wallpaper's scheme for a forced mode.
+ * [kind] brings that widget's own text size and background choice with it.
+ */
 @Composable
-internal fun FeedWidgetTheme(content: @Composable () -> Unit) {
+internal fun FeedWidgetTheme(kind: FeedKind? = null, content: @Composable () -> Unit) {
     // Saved settings and answers are not Compose state. Reading the widget's state here ties this to the render
     // stamp: without it a running session skips this and sends its old content over a fresh draw.
     currentState<Preferences>()
@@ -119,7 +125,16 @@ internal fun FeedWidgetTheme(content: @Composable () -> Unit) {
         true -> night
         false -> day
     }
-    CompositionLocalProvider(LocalFeedColors provides FeedColors.from(day, night, forcedDark)) {
+    val store = FeedStore(context)
+    val (background, scale) = when (kind) {
+        FeedKind.PEOPLE -> store.peopleLook.let { it.background to it.textSize.scale }
+        FeedKind.MONEY -> store.moneyLook.let { it.background to it.textSize.scale }
+        null -> 1f to 1f
+    }
+    CompositionLocalProvider(
+        LocalFeedColors provides FeedColors.from(day, night, forcedDark, background),
+        LocalFeedScale provides scale
+    ) {
         if (forced == null) GlanceTheme(content = content)
         else GlanceTheme(colors = M3ColorProviders(forced, forced), content = content)
     }
@@ -182,7 +197,7 @@ internal fun FeedText(
     text = text,
     style = TextStyle(
         fontWeight = if (medium) FontWeight.Medium else FontWeight.Normal,
-        fontSize = size,
+        fontSize = (size.value * LocalFeedScale.current).sp,
         color = color,
         textAlign = align
     ),
