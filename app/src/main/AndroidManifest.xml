@@ -20,6 +20,15 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- The phone's browser, and whether it can show a page inside this app -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <application
@@ -114,6 +123,14 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/todo_widget_info" />
         </receiver>
+
+        <!-- A page of the People or Money web app in a window of this app: the browser's custom tab opens on
+             top of this screenless activity. Its own task, so Back returns to the home screen the tap came from. -->
+        <activity
+            android:name=".widget.FeedPageActivity"
+            android:exported="false"
+            android:theme="@style/Theme.HAdo.TransparentFade"
+            android:taskAffinity="${applicationId}.page" />
 
         <!-- People and Money widgets: address and token of each -->
         <activity

@@ -11,6 +11,8 @@ import androidx.work.WorkerParameters
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.TodoItem
+import com.baer.hado.almondia.ParsedTask
+import com.baer.hado.widget.AlmondiaStore
 import com.baer.hado.widget.TodoWidgetWorker
 import com.baer.hado.widget.WidgetHttpClient
 import com.baer.hado.widget.WidgetListData
@@ -46,11 +48,15 @@ class OverdueNotificationWorker @AssistedInject constructor(
             }
             anyFetchSucceeded = true
             val selectedListIds = OverdueNotificationSettingsManager.load(appContext, accountId).selectedListIds
+            // The same rule as the list pages: nobody is reminded of an item that is someone else's.
+            val personRule = AlmondiaStore.personRule(appContext, accountId)
+            val zone = java.time.ZoneId.systemDefault()
             lists
                 .filter { selectedListIds.isEmpty() || it.entityId in selectedListIds }
                 .forEach { list ->
                     list.items
                         .filter { !it.isCompleted && !it.due.isNullOrBlank() }
+                        .filter { personRule.shows(ParsedTask.from(list.entityId, list.name, it, zone)) }
                         .mapTo(activeEntries) { item ->
                             NotificationEntry(
                                 accountId = accountId,

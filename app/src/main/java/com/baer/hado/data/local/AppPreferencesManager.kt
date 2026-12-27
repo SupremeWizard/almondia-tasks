@@ -36,6 +36,8 @@ object AppPreferencesManager {
     private const val KEY_CHECKBOX_ONLY = "app_checkbox_only"
     private const val KEY_HIDE_COMPLETED = "app_hide_completed"
     private const val KEY_HIDDEN_LISTS = "hidden_list_ids"
+    private const val KEY_ONLY_MY_ITEMS = "app_only_my_items"
+    private const val KEY_SHARED_LISTS = "shared_list_ids"
     private const val KEY_LIST_ORDER = "list_order_json"
     private const val KEY_THEME_MODE = "theme_mode"
 
@@ -134,6 +136,27 @@ object AppPreferencesManager {
         val updated = loadHiddenLists(context, accountId).let { if (hidden) it + entityId else it - entityId }
         prefs(context).edit()
             .putStringSet(hiddenListsKey(accountId), updated)
+            .apply()
+    }
+
+    // --- Whose items show (the app's list pages and the Me filter of the ToDo widget) ---
+
+    /** On unless the person switched it off: list pages show only their own items and the shared lists. */
+    fun loadOnlyMyItems(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ONLY_MY_ITEMS, true)
+
+    fun saveOnlyMyItems(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ONLY_MY_ITEMS, enabled).apply()
+    }
+
+    /** Lists whose items are everyone's, per server. Deliveries until the person picks. */
+    fun loadSharedLists(context: Context, accountId: String?): Set<String> =
+        prefs(context).getStringSet(TokenManager.scopedKey(accountId, KEY_SHARED_LISTS), null)?.toSet()
+            ?: com.baer.hado.almondia.PersonRule.DEFAULT_SHARED_LISTS
+
+    fun saveSharedLists(context: Context, accountId: String?, listIds: Set<String>) {
+        prefs(context).edit()
+            .putStringSet(TokenManager.scopedKey(accountId, KEY_SHARED_LISTS), listIds.toSet())
             .apply()
     }
 }

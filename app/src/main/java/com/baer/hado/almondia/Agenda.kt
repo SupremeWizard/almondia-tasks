@@ -40,22 +40,24 @@ data class TaskFilter(
     /** Selected list entity ids; empty means all lists. */
     val listIds: Set<String> = emptySet(),
     /** Lists never shown, applied after [listIds]. */
-    val excludedListIds: Set<String> = emptySet()
+    val excludedListIds: Set<String> = emptySet(),
+    /** Lists whose items are everyone's: the Me filter shows all of them. */
+    val sharedListIds: Set<String> = emptySet()
 ) {
     fun acceptsList(entityId: String): Boolean =
         entityId !in excludedListIds && (listIds.isEmpty() || entityId in listIds)
 
     /**
      * [me] is the signed-in user's person entity id. Me also accepts items with no Assigned header (unassigned
-     * items belong to the owner); a specific person stays strict. When [me] is unknown, the Me filter shows
-     * everything rather than hiding the whole widget.
+     * items belong to the owner) and every item of a shared list; a specific person stays strict. When [me] is
+     * unknown, the Me filter shows everything rather than hiding the whole widget.
      */
     fun accepts(task: ParsedTask, me: String?): Boolean {
         if (!acceptsList(task.entityId)) return false
         if (task.type !in types) return false
         return when (assigned) {
             AssignedFilter.Anyone -> true
-            AssignedFilter.Me -> me == null || isMine(task, me)
+            AssignedFilter.Me -> me == null || task.entityId in sharedListIds || isMine(task, me)
             is AssignedFilter.Person -> task.assigned == assigned.entityId
         }
     }
@@ -69,6 +71,40 @@ fun isMine(task: ParsedTask, me: String): Boolean =
     (task.created ?: LEGACY_CREATOR) == me || task.assigned == me || task.forPerson == me
 
 const val LEGACY_CREATOR = "person.amit"
+
+/**
+ * Whose items the app's own list pages show: with [onlyMine] on, a person sees the items that are theirs
+ * ([isMine]) and every item of a shared list. This is what the phone shows, not who may read a list: Home
+ * Assistant itself still gives every signed-in person all items. When [me] is unknown everything shows,
+ * so a phone that can't tell who is signed in never looks empty.
+ */
+data class PersonRule(
+    val onlyMine: Boolean = true,
+    val me: String? = null,
+    val sharedListIds: Set<String> = DEFAULT_SHARED_LISTS
+) {
+    /** True when this rule can hide anything in [entityId]. */
+    fun filters(entityId: String): Boolean = onlyMine && me != null && entityId !in sharedListIds
+
+    fun shows(task: ParsedTask): Boolean = !filters(task.entityId) || isMine(task, me!!)
+
+    /**
+     * [items] of one list split into the ones to show and how many are kept back. [alwaysShow] holds the
+     * uids of rows the person just added here, which show before the server has stamped them.
+     */
+    fun <T> split(entityId: String, items: List<T>, alwaysShow: Set<String>, uid: (T) -> String, parse: (T) -> ParsedTask): Shown<T> {
+        if (!filters(entityId)) return Shown(items, 0)
+        val shown = items.filter { uid(it) in alwaysShow || isMine(parse(it), me!!) }
+        return Shown(shown, items.size - shown.size)
+    }
+
+    data class Shown<T>(val items: List<T>, val hidden: Int)
+
+    companion object {
+        /** Lists that are everyone's unless the person picks others. */
+        val DEFAULT_SHARED_LISTS: Set<String> = setOf("todo.deliveries")
+    }
+}
 
 object Agenda {
 

@@ -396,6 +396,23 @@ class FeedTest {
     }
 
     @Test
+    fun `only a page of a saved web app opens in the app's page window`() {
+        val saved = listOf("https://money.example.com", "people.example.com:8443", null, "")
+        assertTrue(FeedPage.allowed("https://money.example.com/?check=photo", saved))
+        assertTrue(FeedPage.allowed("https://money.example.com/cards", saved))
+        assertTrue(FeedPage.allowed("https://people.example.com:8443/people/12", saved))
+        // Another site, another port, plain http, a login in the address, or no address at all.
+        assertFalse(FeedPage.allowed("https://example.org/", saved))
+        assertFalse(FeedPage.allowed("https://money.example.com.example.org/", saved))
+        assertFalse(FeedPage.allowed("https://people.example.com/people/12", saved))
+        assertFalse(FeedPage.allowed("http://money.example.com/", saved))
+        assertFalse(FeedPage.allowed("https://someone@money.example.com/", saved))
+        assertFalse(FeedPage.allowed("intent://money.example.com/#Intent;end", saved))
+        assertFalse(FeedPage.allowed(null, saved))
+        assertFalse(FeedPage.allowed("https://money.example.com/", emptyList()))
+    }
+
+    @Test
     fun `the check photo button opens the picture step of Money's check form`() {
         assertEquals("https://money.example.com/?check=photo", FeedAddress.page("https://money.example.com", FeedAddress.CHECK_PHOTO))
         assertEquals("https://money.example.com/?check=photo", FeedAddress.page("https://money.example.com/", FeedAddress.CHECK_PHOTO))

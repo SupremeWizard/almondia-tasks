@@ -18,6 +18,7 @@ import com.google.gson.reflect.TypeToken
  */
 object AlmondiaStore {
     private const val PREFS = "almondia_data"
+    private const val IDENTITY_RETRY_MS = 6 * 60 * 60 * 1000L
     private val gson = Gson()
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -74,6 +75,46 @@ object AlmondiaStore {
     fun meResolved(context: Context, accountId: String?): Boolean {
         val userId = prefs(context).getString(key(accountId, "me_user_id"), null)
         return Persons.me(persons(context, accountId), userId) != null
+    }
+
+    /** The signed-in person as Home Assistant links them, with no widget to ask. Null when not matched. */
+    fun mePersonId(context: Context, accountId: String?): String? {
+        val userId = prefs(context).getString(key(accountId, "me_user_id"), null)
+        return Persons.me(persons(context, accountId), userId)?.entityId
+    }
+
+    /** The rule the app's own list pages follow, from the saved choices and who is signed in. */
+    fun personRule(context: Context, accountId: String?): com.baer.hado.almondia.PersonRule =
+        com.baer.hado.almondia.PersonRule(
+            onlyMine = com.baer.hado.data.local.AppPreferencesManager.loadOnlyMyItems(context),
+            me = mePersonId(context, accountId),
+            sharedListIds = com.baer.hado.data.local.AppPreferencesManager.loadSharedLists(context, accountId)
+        )
+
+    /**
+     * Makes sure the persons and the signed-in user are known, for a phone with no ToDo widget to fetch
+     * them. Blocking; call from a background thread. Returns true when something new was stored.
+     */
+    fun ensureIdentity(context: Context, httpClient: WidgetHttpClient): Boolean {
+        val accountId = httpClient.accountId ?: return false
+        if (mePersonId(context, accountId) != null) return false
+        // Someone Home Assistant links to no person stays unknown, so don't ask on every page.
+        val checkedKey = key(accountId, "identity_checked_at")
+        val now = System.currentTimeMillis()
+        if (now - prefs(context).getLong(checkedKey, 0L) < IDENTITY_RETRY_MS) return false
+        prefs(context).edit().putLong(checkedKey, now).apply()
+        return try {
+            val json = httpClient.get("api/states")?.use { resp ->
+                if (!resp.isSuccessful) null else resp.body?.string()
+            } ?: return false
+            val states: List<SimpleState> = gson.fromJson(json, object : TypeToken<List<SimpleState>>() {}.type)
+            saveFromStates(context, accountId, states)
+            resolveMeIfNeeded(context, httpClient)
+            mePersonId(context, accountId) != null
+        } catch (e: Exception) {
+            Log.w("HAdo", "Could not read the persons", e)
+            false
+        }
     }
 
     fun assignedFilter(settings: WidgetSettings): AssignedFilter = AssignedFilter.parse(settings.assignedFilter)

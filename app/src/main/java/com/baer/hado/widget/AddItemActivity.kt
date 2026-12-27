@@ -235,6 +235,35 @@ fun TodoListEditor(
     // Always-current items ref for gesture callbacks (avoids stale closures)
     val currentItemsState by rememberUpdatedState(items)
 
+    // Whose items show here: the person's own, and everything in a shared list (see PersonRule). A list
+    // that can't carry the header line that names an item's owner shows everything.
+    var personRule by remember(entityId, httpClient.accountId) {
+        mutableStateOf(AlmondiaStore.personRule(context, httpClient.accountId))
+    }
+    val ruleZone = remember { java.time.ZoneId.systemDefault() }
+    fun shownOf(all: List<TodoItem>): com.baer.hado.almondia.PersonRule.Shown<TodoItem> =
+        if (!supportsDescription) com.baer.hado.almondia.PersonRule.Shown(all, 0)
+        else personRule.split(entityId, all, newlyAddedUids, { it.uid }) {
+            com.baer.hado.almondia.ParsedTask.from(entityId, listName, it, ruleZone)
+        }
+    // Settings can change the rule while this page stays open behind them.
+    val ruleLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(ruleLifecycleOwner, entityId, httpClient.accountId) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                personRule = AlmondiaStore.personRule(context, httpClient.accountId)
+            }
+        }
+        ruleLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { ruleLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // A phone with no ToDo widget has nobody to tell it who is signed in, so ask once here.
+    LaunchedEffect(httpClient.accountId) {
+        if (isLocalMode) return@LaunchedEffect
+        val found = withContext(Dispatchers.IO) { AlmondiaStore.ensureIdentity(context, httpClient) }
+        if (found) personRule = AlmondiaStore.personRule(context, httpClient.accountId)
+    }
+
     // The list header item only exists when there is no top bar; the add row follows it.
     fun addRowIndex(): Int = if (showListHeader && !showTopBar) 1 else 0
 
@@ -825,7 +854,8 @@ fun TodoListEditor(
                 }
 
                 // Uncompleted items with drag handles
-                val uncompleted = items.filter { !it.isCompleted }
+                val shownItems = shownOf(items)
+                val uncompleted = shownItems.items.filter { !it.isCompleted }
                 itemsIndexed(uncompleted, key = { _, item -> item.uid }) { _, item ->
                     val isDragging = draggedItemUid == item.uid
 
@@ -859,7 +889,7 @@ fun TodoListEditor(
                                 dragOffsetY += deltaY
                                 val uid = draggedItemUid ?: return@TodoItemRow
                                 // Dynamically find current position (avoids stale closure)
-                                val liveUncompleted = currentItemsState.filter { !it.isCompleted }
+                                val liveUncompleted = shownOf(currentItemsState).items.filter { !it.isCompleted }
                                 val currentIndex = liveUncompleted.indexOfFirst { it.uid == uid }
                                 if (currentIndex < 0) return@TodoItemRow
 
@@ -897,7 +927,7 @@ fun TodoListEditor(
                                 if (finishedUid != null) {
                                     if (isLocalMode) {
                                         // Persist new order locally
-                                        val finalUncompleted = currentItemsState.filter { !it.isCompleted }
+                                        val finalUncompleted = shownOf(currentItemsState).items.filter { !it.isCompleted }
                                         val finalIndex = finalUncompleted.indexOfFirst { it.uid == finishedUid }
                                         if (finalIndex >= 0) {
                                             val prevUid = if (finalIndex > 0) finalUncompleted[finalIndex - 1].uid else null
@@ -908,7 +938,7 @@ fun TodoListEditor(
                                     // Sync to HA via WebSocket
                                     scope.launch(Dispatchers.IO) {
                                         try {
-                                            val finalUncompleted = currentItemsState.filter { !it.isCompleted }
+                                            val finalUncompleted = shownOf(currentItemsState).items.filter { !it.isCompleted }
                                             val finalIndex = finalUncompleted.indexOfFirst { it.uid == finishedUid }
                                             if (finalIndex < 0) return@launch
                                             val prevUid = if (finalIndex > 0) finalUncompleted[finalIndex - 1].uid else null
@@ -933,7 +963,7 @@ fun TodoListEditor(
                 }
 
                 // Completed items section with collapsible header
-                val completed = items.filter { it.isCompleted }
+                val completed = shownItems.items.filter { it.isCompleted }
                 if (completed.isNotEmpty()) {
                     item {
                         CompletedSectionHeader(
@@ -966,6 +996,22 @@ fun TodoListEditor(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Said plainly, so a short list never looks like lost items.
+                if (shownItems.hidden > 0) {
+                    item(key = "others_hidden") {
+                        Text(
+                            text = androidx.compose.ui.res.pluralStringResource(
+                                R.plurals.items_of_others_hidden, shownItems.hidden, shownItems.hidden
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp)
+                        )
                     }
                 }
             }

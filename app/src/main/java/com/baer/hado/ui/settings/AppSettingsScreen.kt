@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -35,7 +36,9 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapVert
@@ -184,6 +187,9 @@ fun AppSettingsScreen(
     var addPosition by remember { mutableStateOf(AppPreferencesManager.loadAddItemPosition(context)) }
     var checkboxOnly by remember { mutableStateOf(AppPreferencesManager.loadCheckboxOnly(context)) }
     var hideCompleted by remember { mutableStateOf(AppPreferencesManager.loadHideCompleted(context)) }
+    var onlyMyItems by remember { mutableStateOf(AppPreferencesManager.loadOnlyMyItems(context)) }
+    var sharedLists by remember { mutableStateOf(AppPreferencesManager.loadSharedLists(context, activeAccountId)) }
+    var showSharedListsDialog by remember { mutableStateOf(false) }
 
     var availableLists by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -478,6 +484,33 @@ fun AppSettingsScreen(
                 )
             }
 
+            // --- Whose items show ---
+            SettingsGroup(title = stringResource(R.string.settings_a5_group_people)) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_only_my_items),
+                    summary = stringResource(R.string.settings_only_my_items_desc),
+                    icon = Icons.Outlined.Person,
+                    checked = onlyMyItems,
+                    onCheckedChange = { enabled ->
+                        onlyMyItems = enabled
+                        AppPreferencesManager.saveOnlyMyItems(context, enabled)
+                    }
+                )
+
+                if (!isLoading && availableLists.isNotEmpty()) {
+                    SettingsDivider()
+
+                    SettingsLinkRow(
+                        title = stringResource(R.string.settings_shared_lists),
+                        summary = availableLists.filter { it.first in sharedLists }.map { it.second }
+                            .ifEmpty { listOf(stringResource(R.string.settings_shared_lists_none)) }
+                            .joinToString(", ") + "\n" + stringResource(R.string.settings_shared_lists_desc),
+                        icon = Icons.Outlined.Groups,
+                        onClick = { showSharedListsDialog = true }
+                    )
+                }
+            }
+
             }
 
             if (section == SettingsPageId.APP_NOTIFICATIONS) {
@@ -688,6 +721,21 @@ fun AppSettingsScreen(
                         servers = tokenManager.accounts.map { it.id to it.displayName }
                     }
                 }
+            }
+        )
+    }
+
+    if (showSharedListsDialog) {
+        SharedListsDialog(
+            availableLists = availableLists,
+            selectedListIds = sharedLists,
+            onDismiss = { showSharedListsDialog = false },
+            onSave = { selectedIds ->
+                sharedLists = selectedIds
+                AppPreferencesManager.saveSharedLists(context, activeAccountId, selectedIds)
+                // A ToDo widget set to Me follows the same lists.
+                TodoWidgetWorker.enqueueOneTime(context)
+                showSharedListsDialog = false
             }
         )
     }
@@ -1136,6 +1184,63 @@ private fun NoIconPlaceholder() {
             )
         }
     }
+}
+
+/** Picks the lists whose items are everyone's. */
+@Composable
+private fun SharedListsDialog(
+    availableLists: List<Triple<String, String, String?>>,
+    selectedListIds: Set<String>,
+    onDismiss: () -> Unit,
+    onSave: (Set<String>) -> Unit
+) {
+    var tempSelected by remember(selectedListIds) { mutableStateOf(selectedListIds) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_shared_lists)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                availableLists.forEach { (entityId, name, _) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .toggleable(
+                                value = entityId in tempSelected,
+                                role = androidx.compose.ui.semantics.Role.Checkbox,
+                                onValueChange = { on ->
+                                    tempSelected = if (on) tempSelected + entityId else tempSelected - entityId
+                                }
+                            )
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = entityId in tempSelected, onCheckedChange = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(tempSelected) }) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }
 
 @Composable

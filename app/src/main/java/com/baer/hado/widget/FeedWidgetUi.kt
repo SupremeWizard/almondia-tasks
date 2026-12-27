@@ -298,10 +298,12 @@ internal fun FeedProblem(kind: FeedKind, status: FeedStatus, appName: String) {
     }
 }
 
-/** Opens a page of the web app. [address] is the saved https address; [path] is fixed or a checked id. */
-internal fun openPage(address: String, path: String): Action = actionStartActivity(
-    Intent(Intent.ACTION_VIEW, Uri.parse(FeedAddress.page(address, path))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-)
+/**
+ * Opens a page of the web app in a window of this app (see [FeedPageActivity]). [address] is the saved
+ * https address; [path] is fixed or a checked id.
+ */
+internal fun openPage(address: String, path: String): Action =
+    actionStartActivity(FeedPageActivity.intent(FeedAddress.page(address, path)))
 
 /** The day of the last good read. */
 internal fun fetchDay(store: FeedStore, kind: FeedKind): LocalDate? = store.fetchedAt(kind).takeIf { it > 0 }

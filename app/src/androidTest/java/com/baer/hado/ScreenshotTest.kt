@@ -402,6 +402,90 @@ class ScreenshotTest {
         Thread.sleep(1200)
     }
 
+    /**
+     * Signs in as [person] for [block], the way Home Assistant links a user to a person, with [shared] as the
+     * shared lists. Everything is put back after, since the other tests run with nobody known.
+     */
+    private fun signedInAs(person: String, shared: Set<String>?, block: () -> Unit) {
+        val data = context.getSharedPreferences("almondia_data", Context.MODE_PRIVATE)
+        val app = context.getSharedPreferences("hado_app_prefs", Context.MODE_PRIVATE)
+        val personsBefore = data.getString("persons", null)
+        val linked = listOf(Person("person.amit", "Amit", "user-1"), Person("person.sharon", "Sharon", "user-2"))
+        try {
+            data.edit().putString("persons", Gson().toJson(linked))
+                .putString("me_user_id", linked.first { it.entityId == person }.userId).commit()
+            if (shared != null) AppPreferencesManager.saveSharedLists(context, null, shared)
+            block()
+        } finally {
+            data.edit().putString("persons", personsBefore).remove("me_user_id").commit()
+            app.edit().remove("shared_list_ids").remove("app_only_my_items").commit()
+        }
+    }
+
+    private fun listId(name: String) =
+        LocalTodoStore(context).getLists().first { it.attributes.friendlyName == name }.entityId
+
+    /** The app's own list page shows a person their items only, says how many it leaves out, and a shared list whole. */
+    @Test
+    fun t16_onlyMyItemsInTheApp() {
+        val plumber = "Call the plumber about the basement drain"
+        val filter = "Replace furnace filter"
+        signedInAs("person.sharon", shared = null) {
+            mainActivityShot("16_only_my_items", ThemeMode.LIGHT) {
+                settingsCheck("a list page shows only one's own items", onScreen(plumber) && offScreen(filter) && offScreen(LADDER_SUMMARY))
+                settingsCheck("a list page says how many items it leaves out", onScreen("3 items of other people aren't shown"))
+            }
+        }
+        signedInAs("person.sharon", shared = setOf(listId(HOME_LIST))) {
+            mainActivityShot("16a_shared_list", ThemeMode.DARK) {
+                settingsCheck("a shared list shows everyone's items", onScreen(plumber) && onScreen(filter) && onScreen(LADDER_SUMMARY))
+                settingsCheck("a shared list leaves nothing out", offScreen("3 items of other people aren't shown"))
+            }
+        }
+        signedInAs("person.sharon", shared = null) {
+            AppPreferencesManager.saveOnlyMyItems(context, false)
+            mainActivityShot("16b_everyones_items", ThemeMode.LIGHT) {
+                settingsCheck("switched off, a list page shows everyone's items", onScreen(plumber) && onScreen(filter))
+            }
+        }
+    }
+
+    /** The two new settings: the switch, and the picker of shared lists, which saves what is ticked. */
+    @Test
+    fun t17_whoseItemsSettings() = signedInAs("person.sharon", shared = null) {
+        mainActivityShot("17_whose_items_settings", ThemeMode.LIGHT) {
+            openSettings()
+            tapOnScreen("Lists and items")
+            settle()
+            settingsCheck("the lists page holds the new settings", onScreen("Only my items") && onScreen("Shared lists"))
+            capture("17a_whose_items_page")
+            tapOnScreen("Shared lists")
+            settle()
+            tapOnScreen(GROCERIES_LIST)
+            settle()
+            capture("17b_shared_lists_dialog")
+            tapOnScreen("Save")
+            settle()
+            val saved = AppPreferencesManager.loadSharedLists(context, null)
+            settingsCheck("the picked list is saved as shared", listId(GROCERIES_LIST) in saved)
+            tapOnScreen("Only my items")
+            settle()
+            settingsCheck("the switch is saved", !AppPreferencesManager.loadOnlyMyItems(context))
+        }
+    }
+
+    /** The ToDo widget set to Me: one's own items, and all of a shared list. */
+    @Test
+    fun t18_widgetMineAndShared() = signedInAs("person.sharon", shared = setOf(listId(GROCERIES_LIST))) {
+        widgetShot("18_widget_mine_and_shared", ThemeMode.LIGHT, WidgetSettings.Layout.BY_LIST, assigned = "ME") { widgetView ->
+            val mine = onWidget(widgetView, "Call the plumber")
+            val shared = onWidget(widgetView, "Coffee beans") && onWidget(widgetView, "Milk")
+            val others = onWidget(widgetView, "Replace furnace filter") || onWidget(widgetView, LADDER_SUMMARY) ||
+                onWidget(widgetView, "Check Synology backup")
+            Log.i(TAG, "widget look mine and shared: mine=$mine shared=$shared others=$others " + if (mine && shared && !others) "PASS" else "FAIL")
+        }
+    }
+
     @Test
     fun t08_settingsHomeAndSections() = mainActivityShot("08_settings_section_appearance", ThemeMode.LIGHT) {
         openSettings()
@@ -993,7 +1077,7 @@ class ScreenshotTest {
     fun t9a_wideTabsAndCheckPhoto() = feedShot("9a_home_wide", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME,
         widthDp = 400, expect = listOf("Home", "Net worth", "Portfolio", "Cards", "Add a check", "Check photo", "Covered 45 days"),
         afterCapture = { widgetView ->
-            // Which page the tap asks for is checked in FeedTest; here, that it hands Money's address to the browser.
+            // Which page the tap asks for is checked in FeedTest; here, that Money opens inside this app.
             val before = viewStarts()
             tapText(widgetView, "Check photo")
             var after = before
@@ -1004,9 +1088,33 @@ class ScreenshotTest {
                 }
             }
             Log.i(TAG, "feed tap check photo: starts before=$before after=$after " + if (after > before) "PASS" else "FAIL")
-            device.pressBack()
+            var inApp = false
+            repeat(20) {
+                if (!inApp) {
+                    Thread.sleep(500)
+                    inApp = pageWindow().let { it.size > 1 && it.any { a -> !a.startsWith(context.packageName) } }
+                }
+            }
+            Thread.sleep(3000)
+            Log.i(TAG, "feed tap page window: ${pageWindow()} " + if (inApp) "PASS" else "FAIL")
+            capture("9a2_page_window")
+            var presses = 0
+            while (pageWindow().isNotEmpty() && presses < 3) {
+                device.pressBack()
+                presses++
+                Thread.sleep(1500)
+            }
+            Log.i(TAG, "feed tap back from the page: presses=$presses left=${pageWindow()} " + if (pageWindow().isEmpty()) "PASS" else "FAIL")
             device.pressHome()
         })
+
+    /** The activities in the task of the app's page window, top first, as package/class. Empty when it is closed. */
+    private fun pageWindow(): List<String> {
+        val records = Regex("Hist\\s+#\\d+: ActivityRecord\\{\\S+ u\\d+ (\\S+) t(\\d+)")
+            .findAll(shell("dumpsys activity activities", log = false)).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        val task = records.firstOrNull { it.first.contains("FeedPageActivity") }?.second ?: return emptyList()
+        return records.filter { it.second == task }.map { it.first }
+    }
 
     /** How often the system was asked to show a page of the sample Money address. */
     private fun viewStarts(): Int =
@@ -1577,13 +1685,14 @@ class ScreenshotTest {
         listsOverride: List<WidgetListData>? = null,
         keepRowLimit: Boolean = false,
         syncFailed: Boolean = false,
+        assigned: String = "ANYONE",
         afterCapture: ((android.view.View) -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
         val appWidgetId = boundWidgetId ?: if (bindAttempted) null else {
             try { bindWidget() } catch (t: Throwable) { Log.w(TAG, "bind failed, rendering detached", t); null }
         }
-        val settings = saveWidgetSettings(appWidgetId ?: FAKE_WIDGET_ID, layout, showTitle, rowOrder)
+        val settings = saveWidgetSettings(appWidgetId ?: FAKE_WIDGET_ID, layout, showTitle, rowOrder, assigned)
 
         val store = LocalTodoStore(context)
         val lists = listsOverride ?: store.getLists().map { list ->
@@ -1799,14 +1908,15 @@ class ScreenshotTest {
         appWidgetId: Int,
         layout: WidgetSettings.Layout,
         showTitle: Boolean = true,
-        rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER
+        rowOrder: List<WidgetSettings.RowElement> = WidgetSettings.RowElement.DEFAULT_ORDER,
+        assigned: String = "ANYONE"
     ): WidgetSettings {
         val settings = WidgetSettings(
             layout = layout,
             rowOrder = rowOrder,
             showTitle = showTitle,
             showWidgetMic = !showTitle,
-            assignedFilter = "ANYONE",
+            assignedFilter = assigned,
             mePersonId = "person.amit",
             showDescription = false
         )

@@ -5,6 +5,20 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-26
+
+### Added
+- "Only my items", on by default: the app's list pages show the items a person added or that are for them, and say how many they leave out. Reminders for late items follow the same rule
+- "Shared lists": lists whose items are everyone's. Deliveries is shared from the start; the choice also applies to a ToDo widget set to Me. Both settings are under Lists and items, and the settings search finds them
+
+### Changed
+- A tap on the People or Money widget opens the page in a window of this app, drawn by the phone's browser with its own sign-in, and Back returns to the home screen. Before, it opened the browser or the installed web app
+
+### Notes
+- An item with no Created line counts as the first owner's, as in the Tasks & Reminders card. A list that can't hold notes has no place for a name, so its page in the app shows everything
+- When the app can't match the signed-in Home Assistant user to a person, everything shows as before
+- This is what the phone shows. Home Assistant itself still gives every signed-in person all lists
+
 ## [1.9.0] - 2026-12-26
 
 ### Changed

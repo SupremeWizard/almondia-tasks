@@ -240,7 +240,8 @@ class TodoWidget : GlanceAppWidget() {
         )
         val taskFilter = TaskFilter(
             assigned = AssignedFilter.parse(settings.assignedFilter),
-            types = settings.typeFilter
+            types = settings.typeFilter,
+            sharedListIds = AppPreferencesManager.loadSharedLists(context, settings.accountId)
         )
         val agendaSections = if (rowContext.agenda) {
             Agenda.build(

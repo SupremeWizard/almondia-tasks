@@ -133,6 +133,27 @@ class AgendaTest {
     }
 
     @Test
+    fun meFilterShowsEveryItemOfASharedList() {
+        val items = listOf(
+            it("sharonMade", "2026-12-10", "Created: person.sharon"),
+            it("ophirMade", "2026-12-10", "Created: person.ophir"),
+            it("unnamed", "2026-12-10")
+        )
+        fun build(list: String, filter: TaskFilter, me: String?) =
+            Agenda.build(listOf(ListInput(list, "List", items)), filter, me, Fixtures.CLOCK)
+        val shared = setOf("todo.deliveries")
+        val mine = TaskFilter(assigned = AssignedFilter.Me, sharedListIds = shared)
+        // In a list that is not shared, only one's own.
+        assertEquals(listOf("sharonMade"), uids(build("todo.shopping", mine, "person.sharon"), AgendaGroup.TOMORROW))
+        // In a shared list, everyone's.
+        assertEquals(3, build("todo.deliveries", mine, "person.sharon").sumOf { it.tasks.size })
+        // A specific person stays strict, and Anyone is unchanged.
+        val strict = TaskFilter(assigned = AssignedFilter.Person("person.sharon"), sharedListIds = shared)
+        assertEquals(0, build("todo.deliveries", strict, "person.sharon").sumOf { it.tasks.size })
+        assertEquals(3, build("todo.shopping", TaskFilter(sharedListIds = shared), "person.sharon").sumOf { it.tasks.size })
+    }
+
+    @Test
     fun filtersTypes() {
         val items = listOf(
             it("task", "2026-12-10", "Type: Task"),

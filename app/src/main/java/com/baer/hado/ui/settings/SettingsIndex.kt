@@ -56,6 +56,8 @@ object SettingsIndex {
         SettingEntry(SettingsPageId.APP_LISTS, R.string.settings_add_item_position, keywords = "top bottom add order"),
         SettingEntry(SettingsPageId.APP_LISTS, R.string.settings_app_checkbox_only, R.string.settings_app_checkbox_only_desc, "tap complete"),
         SettingEntry(SettingsPageId.APP_LISTS, R.string.settings_hide_completed, R.string.settings_hide_completed_desc, "done finished"),
+        SettingEntry(SettingsPageId.APP_LISTS, R.string.settings_only_my_items, R.string.settings_only_my_items_desc, "mine own person family others filter who"),
+        SettingEntry(SettingsPageId.APP_LISTS, R.string.settings_shared_lists, R.string.settings_shared_lists_desc, "share everyone family deliveries who"),
         SettingEntry(SettingsPageId.APP_LISTS, R.string.section_list_icons, keywords = "icon order hidden hide lists emoji"),
         SettingEntry(SettingsPageId.APP_NOTIFICATIONS, R.string.settings_overdue_notifications, R.string.settings_notifications_supporting, "overdue alert reminder"),
         SettingEntry(SettingsPageId.APP_NOTIFICATIONS, R.string.settings_notification_timing, keywords = "notification time when"),
