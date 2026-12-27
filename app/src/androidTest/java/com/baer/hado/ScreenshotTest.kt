@@ -534,12 +534,16 @@ class ScreenshotTest {
                 settingsCheck("the list page opens with a Home Assistant icon", onScreen(LADDER_SUMMARY))
             }
             mainActivityShot("20a_list_icon_move_dialog", ThemeMode.LIGHT) {
-                tapOnScreen(LADDER_SUMMARY)
+                // A tap would complete the item; holding it opens the item, which has the move button.
+                val row = look(By.text(LADDER_SUMMARY), 6000)?.visibleCenter ?: error("ladder row not found")
+                device.swipe(row.x, row.y, row.x, row.y, 200)
                 settle()
                 tapOnScreen("Move to list")
                 settle()
                 settingsCheck("the move dialog lists the other lists", onScreen(GROCERIES_LIST) && onScreen(LAB_LIST))
             }
+            val ladder = LocalTodoStore(context).getItems(listId(HOME_LIST)).first { it.summary == LADDER_SUMMARY }
+            settingsCheck("opening the move dialog leaves the item open", ladder.status == TodoItemStatus.NEEDS_ACTION)
             safely("20b_list_icon_from_the_widget") {
                 AppPreferencesManager.saveThemeMode(context, ThemeMode.DARK)
                 val intent = Intent(context, com.baer.hado.widget.AddItemActivity::class.java)
