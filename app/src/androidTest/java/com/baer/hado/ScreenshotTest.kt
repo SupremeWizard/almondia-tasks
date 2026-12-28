@@ -161,6 +161,8 @@ class ScreenshotTest {
                         Thread.sleep(1000)
                         capture("r1${i + 1}_release_money_" + tab.lowercase().replace(' ', '_'))
                     }
+                    releaseWidgetComesBack("r15_release_money_reset", view, "Sample Checking")
+                    capture("r15_release_money_reset")
                 }
                 releaseWidget("r20_release_people", "PeopleWidgetReceiver", listOf("Dana Levin", "The book from October", "Updated")) { }
                 Log.i(TAG, "release build feed reads: money=${server.served(MONEY_PORT)} people=${server.served(PEOPLE_PORT)} refused=${server.refused} " +
@@ -242,6 +244,9 @@ class ScreenshotTest {
                 }
             }
             Log.i(TAG, "release build $name drawn after ${(System.currentTimeMillis() - started) / 1000} s, new sizes given: $nudges")
+            // The first time the app queues background work, Android sends its widgets back to their first layout for
+            // a moment, about ten seconds later. Look only once the widget has stayed drawn for a while.
+            waitUntilSteady(name, hosted!!, expect.first(), 12_000)
             settle()
             capture(name)
             val missing = expect.filterNot { onWidget(hosted!!, it) }
@@ -252,6 +257,45 @@ class ScreenshotTest {
             Log.i(TAG, "release build widget $name: missing=$missing errorView=$failed " + if (missing.isEmpty() && !failed) "PASS" else "FAIL")
             afterCapture(hosted!!)
         }
+    }
+
+    /** Waits until [text] has been on the widget for [steadyMs] without a break, and says when it went away and came back. */
+    private fun waitUntilSteady(name: String, view: android.view.View, text: String, steadyMs: Long): Boolean {
+        val started = System.currentTimeMillis()
+        var since = started
+        var goneAt = 0L
+        while (System.currentTimeMillis() - started < 120_000) {
+            val now = System.currentTimeMillis()
+            if (onWidget(view, text)) {
+                if (goneAt > 0) {
+                    Log.i(TAG, "release build $name was back on its first layout for ${now - goneAt} ms, then drew itself again")
+                    goneAt = 0
+                    since = now
+                }
+                if (now - since >= steadyMs) return true
+            } else if (goneAt == 0L) {
+                goneAt = now
+                Log.i(TAG, "release build $name went back to its first layout ${now - started} ms after it was drawn")
+            }
+            Thread.sleep(250)
+        }
+        Log.i(TAG, "release build $name did not stay drawn")
+        return false
+    }
+
+    /**
+     * Changes one of the release build's parts from outside, which makes Android send its widgets back to their
+     * first layout, as it does when the app first queues background work. The widget has to draw itself again.
+     */
+    private fun releaseWidgetComesBack(name: String, view: android.view.View, text: String) {
+        val part = "$RELEASE_ID/androidx.work.impl.background.systemalarm.RescheduleReceiver"
+        shell("su 0 pm disable $part")
+        shell("su 0 pm enable $part")
+        val until = System.currentTimeMillis() + 30_000
+        while (onWidget(view, text) && System.currentTimeMillis() < until) Thread.sleep(100)
+        val left = !onWidget(view, text)
+        val steady = waitUntilSteady(name, view, text, 12_000)
+        Log.i(TAG, "release build $name sent back to its first layout: $left, drawn again: " + if (steady) "PASS" else "FAIL")
     }
 
     /** A feed over https on this device, one port per app. Answers GET /api/widget for the test token only. */

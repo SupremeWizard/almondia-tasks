@@ -68,5 +68,5 @@ done
 PASSED=$(grep -cE "A5Shots *: release build .* PASS$" "$OUT/logcat.txt")
 FAILED=$(grep -cE "A5Shots *: release build .* FAIL$" "$OUT/logcat.txt")
 echo "release build checks: $PASSED passed, $FAILED failed"
-# 2 on the package, 2 settings screens, 2 connects, 2 widgets, 4 tabs, 1 on the reads.
-[ "$FAILED" -eq 0 ] && [ "$PASSED" -ge 13 ]
+# 2 on the package, 2 settings screens, 2 connects, 2 widgets, 4 tabs, 1 on coming back after a reset, 1 on the reads.
+[ "$FAILED" -eq 0 ] && [ "$PASSED" -ge 14 ]
