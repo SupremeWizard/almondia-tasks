@@ -1,6 +1,7 @@
 name: Google Play bundle
 
-# Builds the signed app bundle for Google Play and tries it out. It uploads nothing to Google and publishes no release.
+# Builds the signed app bundle for Google Play and tries it out. It uploads nothing to Google and
+# publishes no release: the finished bundle is kept in a draft, which only people who can write here see.
 on:
   push:
     branches: ['play/**']
@@ -11,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write # for the draft that keeps the bundle
 
 jobs:
   bundle:
@@ -47,6 +48,7 @@ jobs:
           rm -f "$RUNNER_TEMP/release.keystore"
 
       - name: Check the bundle, its signature and the key
+        id: aab
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -64,6 +66,8 @@ jobs:
           "$BT/zipalign" -c -P 16 -v 4 from-bundle.apk | tail -1
           "$BT/aapt2" dump badging from-bundle.apk | grep -E "^package|targetSdkVersion|uses-permission|^locales"
           sha256sum "$AAB"; ls -l "$AAB"
+          echo "name=$AAB" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "SETUP PASS same key as the released app"
 
       - name: Upload the bundle
@@ -90,3 +94,16 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash .github/scripts/try-play-update.sh
+
+      - name: Keep the tested bundle in a draft
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: play-${{ steps.aab.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Google Play bundle ${{ steps.aab.outputs.version }}
+          body: For Google Play only, not to be published here.
+          files: ${{ steps.aab.outputs.name }}
+          draft: true
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
