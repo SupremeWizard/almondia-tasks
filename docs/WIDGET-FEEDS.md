@@ -85,7 +85,7 @@ The checking account as Money's Home page shows it: the balance, how far it hold
   "coming": [ { "on": "2026-01-17", "label": "Electric", "amount": -8400, "balance": 771600, "kind": "bill", "estimate": true } ],
   "more": 12,
   "attention": 2,
-  "checks": { "total": 42500, "count": 1, "out": [ { "payee": "Plumber", "amount": 42500, "writtenOn": "2026-01-10", "expectedOn": "2026-01-18", "number": "1042", "stale": false } ] }
+  "checks": { "total": 42500, "count": 1, "out": [ { "payee": "Plumber", "amount": 42500, "writtenOn": "2026-01-10", "expectedOn": "2026-01-18", "number": "1042", "account": "First Bank checking", "stale": false } ] }
 }
 ```
 
@@ -97,7 +97,7 @@ The checking account as Money's Home page shows it: the balance, how far it hold
 - `transfers`: transfers still to make, up to 5. `onTheWay`: transfers already sent that have not arrived, up to 5.
 - `coming`: payments and deposits ahead in the order they are counted, first 25; `amount` is negative for money out, `balance` is what checking holds after it, `kind` is `bill`, `item` or `transfer`. `more` is how many were left out.
 - `attention`: how many things Money wants looked at. Only the number, the texts stay in Money.
-- `checks` (optional, from app 1.6.4): checks written and not cashed yet. `total` and `count` cover all of them, `out` holds up to 10 with `payee`, `amount` (cents, written without a sign), `writtenOn`, `expectedOn` (the day it should clear, or null), `number` (digits only) and `stale` (out for a long time). The widget lists them under "Checks". With `checks` in the answer it also shows the buttons "Add a check", which opens `/?check=new` in the browser, and from app 1.7.0 "Check photo", which opens `/?check=photo` (Money's form on its step for a picture of the check; the app never handles the picture). Leave `checks` out and the widget shows none of this. Who entered a check is not shown.
+- `checks` (optional, from app 1.6.4): checks written and not cashed yet. `total` and `count` cover all of them, `out` holds up to 10 with `payee`, `amount` (cents, written without a sign), `writtenOn`, `expectedOn` (the day it should clear, or null), `number` (digits only), `account` (optional, shown from app 1.13.0: the name of the account the check was written from, never its number) and `stale` (out for a long time). The widget lists them under "Checks". With `checks` in the answer it also shows the buttons "Add a check", which opens `/?check=new` in the browser, and from app 1.7.0 "Check photo", which opens `/?check=photo` (Money's form on its step for a picture of the check; the app never handles the picture). Leave `checks` out and the widget shows none of this. Who entered a check is not shown.
 - Account names and the labels of payments are in this part, which the totals above don't have. No account numbers.
 - Taps open `/`.
 

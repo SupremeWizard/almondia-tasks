@@ -95,14 +95,18 @@ data class HomeFeed(
 /** [total] and [count] cover every uncashed check; [out] holds the first few of them. */
 data class ChecksFeed(val total: Long, val count: Int, val out: List<CheckFeed>)
 
-/** One check that has not been cashed. [stale] is Money's word for one out for a long time. */
+/**
+ * One check that has not been cashed. [stale] is Money's word for one out for a long time; [account] is the name of
+ * the account it was written from, null from a Money version that does not say.
+ */
 data class CheckFeed(
     val payee: String?,
     val amount: Long,
     val writtenOn: LocalDate?,
     val expectedOn: LocalDate?,
     val number: String?,
-    val stale: Boolean
+    val stale: Boolean,
+    val account: String? = null
 )
 
 data class HomePoint(val on: LocalDate, val amount: Long)
@@ -365,7 +369,8 @@ object FeedParser {
                 writtenOn = c.day("writtenOn"),
                 expectedOn = c.day("expectedOn"),
                 number = c.text("number")?.takeIf { CHECK_NUMBER.matches(it) },
-                stale = c.flag("stale")
+                stale = c.flag("stale"),
+                account = c.text("account")?.takeIf { it.hasNoLongNumber() }
             )
         }
         return ChecksFeed(

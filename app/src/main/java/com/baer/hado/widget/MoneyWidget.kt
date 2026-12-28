@@ -492,7 +492,10 @@ class MoneyWidget : GlanceAppWidget() {
         )
     }
 
-    /** "1042 to Dana" with when it should clear, or when it was written. The tile says that it is a check. */
+    /**
+     * "1042 to Dana" with the account it was written from, and under the amount when it should clear or was written.
+     * Without an account the day has the line to itself. The tile says that it is a check.
+     */
     @Composable
     private fun CheckRow(check: CheckFeed, hidden: Boolean, weekDay: DateTimeFormatter, shortDay: DateTimeFormatter, open: Action) {
         val context = LocalContext.current
@@ -507,15 +510,20 @@ class MoneyWidget : GlanceAppWidget() {
         }
         val expected = check.expectedOn?.takeIf { !it.isBefore(LocalDate.now()) }
         val written = check.writtenOn
-        val line = when {
-            check.stale && written != null -> context.getString(R.string.money_check_stale, shortDay.format(written))
-            expected != null -> context.getString(R.string.money_check_clears, weekDay.format(expected))
+        val account = check.account
+        val day = when {
+            check.stale && written != null ->
+                context.getString(if (account != null) R.string.money_check_since else R.string.money_check_stale, shortDay.format(written))
+            expected != null ->
+                if (account != null) context.getString(R.string.money_check_clears_short, shortDay.format(expected))
+                else context.getString(R.string.money_check_clears, weekDay.format(expected))
             written != null -> context.getString(R.string.money_check_written, shortDay.format(written))
             else -> null
         }
+        val dayColor = if (check.stale) colors.bad else colors.muted
         FeedRow(
-            { FeedTile(TileKind.CHECK, "") }, title, line, if (check.stale) colors.bad else colors.muted,
-            MoneyFormat.amount(check.amount, hidden), colors.text, null, colors.muted, open
+            { FeedTile(TileKind.CHECK, "") }, title, account ?: day, if (account != null) colors.muted else dayColor,
+            MoneyFormat.amount(check.amount, hidden), colors.text, day.takeIf { account != null }, dayColor, open
         )
     }
 

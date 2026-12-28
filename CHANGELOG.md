@@ -5,9 +5,10 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.12.1] - 2026-12-28
+## [1.13.0] - 2026-12-28
 
 ### Added
+- The Money widget says which account each check was written from, once Money sends it (0.47.0 and later). The day it clears or was written moves under the amount
 - The app can also be built as an app bundle for a private Google Play test. Nothing changes in the app itself
 
 ## [1.12.0] - 2026-12-27

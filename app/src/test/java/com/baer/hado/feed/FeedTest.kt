@@ -138,8 +138,8 @@ class FeedTest {
     fun `checks not cashed are part of home, odd rows are dropped`() {
         val home = FeedParser.money(
             """{"v":1,"home":{"checking":{"name":"A","balance":100},"checks":{"total":162500,"count":4,"out":[
-              {"payee":"Sample Plumber","amount":42500,"writtenOn":"2026-12-20","expectedOn":"2026-12-30","number":"1042","by":"Dana","stale":false},
-              {"payee":"Sample School","amount":-120000,"writtenOn":"2026-10-01","expectedOn":null,"number":"12345678901","stale":true},
+              {"payee":"Sample Plumber","amount":42500,"writtenOn":"2026-12-20","expectedOn":"2026-12-30","number":"1042","account":"Sample Bank checking","by":"Dana","stale":false},
+              {"payee":"Sample School","amount":-120000,"writtenOn":"2026-10-01","expectedOn":null,"number":"12345678901","account":"Line 12345678","stale":true},
               {"payee":"Acct 1234567890","amount":500,"writtenOn":"x","number":"7"},
               {"payee":"No amount","writtenOn":"2026-12-20"},
               {"payee":"Zero","amount":0}]}}}"""
@@ -155,6 +155,8 @@ class FeedTest {
         assertEquals(LocalDate.parse("2026-10-01"), checks.out[1].writtenOn)
         assertNull(checks.out[2].writtenOn)
         assertEquals(listOf(false, true, false), checks.out.map { it.stale })
+        // A name that could hold an account number is not shown; a Money from before 0.47.0 sends no account.
+        assertEquals(listOf("Sample Bank checking", null, null), checks.out.map { it.account })
     }
 
     @Test

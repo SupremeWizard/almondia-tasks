@@ -151,7 +151,7 @@ class ScreenshotTest {
                 device.pressHome()
                 settle()
                 releaseWidget("r10_release_money_home", "MoneyWidgetReceiver",
-                    listOf("Sample Checking", "$8,412", "Covered 45 days", "Checks", "3 checks not cashed, $1,875", "1042 to Sample Plumber", "Check photo")) { view ->
+                    listOf("Sample Checking", "$8,412", "Covered 45 days", "Checks", "3 checks not cashed, $1,875", "1042 to Sample Plumber", "Sample credit line", "Check photo")) { view ->
                     val tabs = listOf("Cards" to "Owed on cards", "Net worth" to "Assets", "Portfolio" to "total gain", "Home" to "Sample Checking")
                     tabs.forEachIndexed { i, (tab, sign) ->
                         tapText(view, tab)
@@ -1614,12 +1614,18 @@ class ScreenshotTest {
     /** Checks written and not cashed, as Money 0.40.0 sends them, and the way to add one. */
     @Test
     fun t96_checksLight() = feedShot("96_checks_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME,
-        expect = listOf("Checks", "3 checks not cashed, $1,875", "1042 to Sample Plumber", "Expected to clear", "$425", "Sample School", "not cashed yet", "$1,200", "Add a check", "Check photo"),
-        reject = listOf("Dana"))
+        expect = listOf("Checks", "3 checks not cashed, $1,875", "1042 to Sample Plumber", "Sample Bank checking", "Clears ", "$425", "Sample School", "Sample credit line", "Out since ", "$1,200", "Written ", "Add a check", "Check photo"),
+        reject = listOf("Dana", "Expected to clear", "not cashed yet"))
+
+    /** A Money that does not say which account a check is written from keeps the longer line about the day. */
+    @Test
+    fun t96a_checksWithoutAccountsLight() = feedShot("96a_checks_without_accounts_light", ThemeMode.LIGHT, FeedKind.MONEY, sampleMoney(12, checks = "older"), view = MoneyView.HOME,
+        expect = listOf("1042 to Sample Plumber", "Expected to clear", "Sample School", "not cashed yet"),
+        reject = listOf("Sample credit line", "Clears ", "Out since "))
 
     @Test
     fun t97_checksDarkHidden() = feedShot("97_checks_dark_hidden", ThemeMode.DARK, FeedKind.MONEY, sampleMoney(12, checks = "some"), view = MoneyView.HOME, hide = true,
-        expect = listOf("3 checks not cashed", "1042 to Sample Plumber", com.baer.hado.feed.MoneyFormat.HIDDEN, "Add a check", "Check photo"), reject = listOf("$1,875", "$425", "$1,200"))
+        expect = listOf("3 checks not cashed", "1042 to Sample Plumber", "Sample credit line", com.baer.hado.feed.MoneyFormat.HIDDEN, "Add a check", "Check photo"), reject = listOf("$1,875", "$425", "$1,200"))
 
     /** No check is out: only the heading and the way to add one. A Money from before checks shows neither. */
     @Test
@@ -2053,11 +2059,12 @@ class ScreenshotTest {
             "coming" to rows, "more" to 6, "attention" to if (short) 2 else 0
         ) + when (checks) {
             // As Money sends them: positive amounts, a first name for who entered it, which the widget does not show.
-            "some" -> mapOf<String, Any?>("checks" to mapOf<String, Any?>("total" to 187_500, "count" to 3, "out" to listOf(
-                mapOf<String, Any?>("payee" to "Sample Plumber", "amount" to 42_500, "writtenOn" to today.minusDays(2).toString(), "expectedOn" to today.plusDays(3).toString(), "number" to "1042", "by" to "Dana", "stale" to false),
-                mapOf<String, Any?>("payee" to "Sample School", "amount" to 120_000, "writtenOn" to today.minusDays(70).toString(), "expectedOn" to null, "number" to null, "by" to "Dana", "stale" to true),
-                mapOf<String, Any?>("payee" to "Sample Gardener", "amount" to 25_000, "writtenOn" to today.minusDays(1).toString(), "expectedOn" to null, "number" to "1043", "by" to null, "stale" to false)
-            )))
+            // "some": Money 0.47.0, with the account each check is written from. "older": before that.
+            "some", "older" -> mapOf<String, Any?>("checks" to mapOf<String, Any?>("total" to 187_500, "checkingTotal" to 67_500, "count" to 3, "out" to listOf(
+                mapOf<String, Any?>("payee" to "Sample Plumber", "amount" to 42_500, "writtenOn" to today.minusDays(2).toString(), "expectedOn" to today.plusDays(3).toString(), "number" to "1042", "by" to "Dana", "stale" to false, "account" to "Sample Bank checking"),
+                mapOf<String, Any?>("payee" to "Sample School", "amount" to 120_000, "writtenOn" to today.minusDays(70).toString(), "expectedOn" to null, "number" to null, "by" to "Dana", "stale" to true, "account" to "Sample credit line"),
+                mapOf<String, Any?>("payee" to "Sample Gardener", "amount" to 25_000, "writtenOn" to today.minusDays(1).toString(), "expectedOn" to null, "number" to "1043", "by" to null, "stale" to false, "account" to "Sample Bank checking")
+            ).map { if (checks == "older") it - "account" else it }))
             "none" -> mapOf<String, Any?>("checks" to mapOf<String, Any?>("total" to 0, "count" to 0, "out" to emptyList<Any?>()))
             else -> emptyMap()
         }
