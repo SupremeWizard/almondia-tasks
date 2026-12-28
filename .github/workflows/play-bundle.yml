@@ -1,0 +1,92 @@
+name: Google Play bundle
+
+# Builds the signed app bundle for Google Play and tries it out. It uploads nothing to Google and publishes no release.
+on:
+  push:
+    branches: ['play/**']
+  workflow_dispatch:
+
+concurrency:
+  group: play-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Build and try the Google Play bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Decrypt keystore
+        env:
+          PASSPHRASE: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
+        run: |
+          if [ -z "$PASSPHRASE" ]; then echo "RELEASE_KEYSTORE_PASSPHRASE secret missing"; exit 1; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in signing/release.jks.enc \
+            -out "$RUNNER_TEMP/release.keystore" -pass env:PASSPHRASE
+
+      # The universal APK is made from the bundle, so what is installed below is what the bundle holds.
+      - name: Test, build the bundle and an APK from it
+        env:
+          RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
+          RELEASE_KEY_ALIAS: almondia-tasks
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testReleaseUnitTest bundleRelease packageReleaseUniversalApk
+          rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Check the bundle, its signature and the key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          AAB="Almond5-${VERSION}.aab"
+          cp "$(ls app/build/outputs/bundle/release/*.aab | head -1)" "$AAB"
+          cp "$(find app/build/outputs/apk_from_bundle -name '*.apk' | head -1)" from-bundle.apk
+          jarsigner -verify "$AAB" | tee verify.txt
+          grep -q "jar verified" verify.txt
+          gh release download v1.12.0 -p '*.apk' -O installed.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          digest() { "$BT/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u; }
+          test -n "$(digest installed.apk)" && test "$(digest installed.apk)" = "$(digest from-bundle.apk)"
+          keytool -printcert -jarfile "$AAB" | grep -i "SHA256:" 
+          "$BT/zipalign" -c -P 16 -v 4 from-bundle.apk | tail -1
+          "$BT/aapt2" dump badging from-bundle.apk | grep -E "^package|targetSdkVersion|uses-permission|^locales"
+          sha256sum "$AAB"; ls -l "$AAB"
+          echo "SETUP PASS same key as the released app"
+
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: almond5-play-bundle
+          path: Almond5-*.aab
+          retention-days: 30
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The released app first, then the one from the bundle over it: an update in place, as Google Play would do it
+      # when it signs with the same key.
+      - name: Update the released app with the one from the bundle
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/try-play-update.sh

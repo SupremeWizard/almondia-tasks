@@ -21,8 +21,8 @@ android {
         applicationId = "com.almond5.tasks"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1019
-        versionName = "1.12.0"
+        versionCode = 1020
+        versionName = "1.12.1"
 
         manifestPlaceholders["appAuthRedirectScheme"] = "hado"
 
@@ -80,6 +80,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // Google Play builds one APK per phone from the bundle. The language can be picked inside the app, so all stay in.
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 
     packaging {
