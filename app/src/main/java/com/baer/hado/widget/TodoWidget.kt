@@ -670,7 +670,7 @@ class TodoWidget : GlanceAppWidget() {
                     icon = counter.icon.takeIf { fit != FilterBarFit.WORDS },
                     label = if (fit == FilterBarFit.NUMBERS) counter.count.toString() else context.getString(counter.label, counter.count),
                     description = when {
-                        on -> context.getString(R.string.widget_filter_on)
+                        on -> context.getString(R.string.widget_filter_on, context.getString(counter.label, counter.count))
                         fit == FilterBarFit.NUMBERS -> context.getString(counter.label, counter.count)
                         else -> null
                     },

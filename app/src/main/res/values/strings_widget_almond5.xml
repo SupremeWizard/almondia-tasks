@@ -6,7 +6,7 @@
     <string name="widget_more_in_app" tools:ignore="MissingTranslation">+%1$d more in the app</string>
 
     <!-- 1.12.0: filters in the header -->
-    <string name="widget_filter_on" tools:ignore="MissingTranslation">Filter on</string>
+    <string name="widget_filter_on" tools:ignore="MissingTranslation">%1$s, filter on</string>
     <string name="widget_filter_categories" tools:ignore="MissingTranslation">Filter by category</string>
     <string name="widget_filter_clear" tools:ignore="MissingTranslation">Clear filters</string>
     <string name="widget_filter_none_overdue" tools:ignore="MissingTranslation">Nothing overdue</string>
