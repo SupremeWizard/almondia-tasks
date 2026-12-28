@@ -16,11 +16,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -57,6 +59,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
@@ -73,10 +77,12 @@ import com.baer.hado.almondia.ListInput
 import com.baer.hado.almondia.ParsedTask
 import com.baer.hado.almondia.Person
 import com.baer.hado.almondia.Persons
+import com.baer.hado.almondia.QuickFilter
 import com.baer.hado.almondia.TaskFilter
 import com.baer.hado.almondia.TaskPriority
 import com.baer.hado.almondia.TaskType
 import com.baer.hado.almondia.HeaderCounts
+import com.baer.hado.almondia.WidgetFilter
 import com.baer.hado.data.local.AppPreferencesManager
 import com.baer.hado.data.local.ThemeMode
 import com.baer.hado.data.local.TokenManager
@@ -221,13 +227,17 @@ class TodoWidget : GlanceAppWidget() {
         }
 
         // Apply display filters
-        val lists = WidgetLists.shown(allLists, settings).let { shown ->
+        val shownLists = WidgetLists.shown(allLists, settings).let { shown ->
             if (!settings.showCompleted) {
                 shown.map { list -> list.copy(items = list.items.filter { !it.isCompleted }) }
             } else {
                 shown
             }
         }
+
+        // What the person tapped in the header: one of the counters, and any categories.
+        val filter = TodoWidgetKeys.filter(prefs).within(shownLists.map { it.entityId })
+        val lists = filter.categories(shownLists) { it.entityId }
 
         // Almondia: who I am, persons, and the per-widget filters.
         val zone = java.time.ZoneId.systemDefault()
@@ -243,24 +253,21 @@ class TodoWidget : GlanceAppWidget() {
             types = settings.typeFilter,
             sharedListIds = AppPreferencesManager.loadSharedLists(context, settings.accountId)
         )
-        val agendaSections = if (rowContext.agenda) {
-            Agenda.build(
-                lists.map { ListInput(it.entityId, it.name, it.items) },
-                taskFilter, mePersonId, java.time.Clock.system(zone)
-            )
-        } else emptyList()
-        // Header counters follow the same filter as the rows, in either layout.
-        val headerCounts = HeaderCounts.from(
-            if (rowContext.agenda) agendaSections else Agenda.build(
-                lists.map { ListInput(it.entityId, it.name, it.items) },
-                taskFilter, mePersonId, java.time.Clock.system(zone)
-            )
+        val allSections = Agenda.build(
+            lists.map { ListInput(it.entityId, it.name, it.items) },
+            taskFilter, mePersonId, java.time.Clock.system(zone)
         )
+        // The counters say what a tap on them shows: they follow the settings and the picked categories, in either
+        // layout, but not the counter that is on.
+        val headerCounts = HeaderCounts.from(allSections)
+        val agendaSections = if (rowContext.agenda) filter.sections(allSections) else emptyList()
+        val now = java.time.LocalDateTime.now(zone)
         val listsForRows = if (rowContext.agenda) lists else lists.map { list ->
             list.copy(items = list.items.filter { item ->
-                taskFilter.accepts(ParsedTask.from(list.entityId, list.name, item, zone), mePersonId)
+                val task = ParsedTask.from(list.entityId, list.name, item, zone)
+                taskFilter.accepts(task, mePersonId) && filter.quick?.keeps(task, now) != false
             })
-        }
+        }.filter { filter.quick == null || it.items.isNotEmpty() }
 
         // Decided at compose time: launching from a callback hits background activity launch limits.
         val openInCompanion = settings.openItemsIn == WidgetSettings.OpenItemsIn.TASKS_AND_REMINDERS &&
@@ -272,7 +279,7 @@ class TodoWidget : GlanceAppWidget() {
         }
 
         // The fixed + adds to the first list shown (an agenda has no single list); the editor offers the rest.
-        val candidatesJson = EditorListCandidate.toJson(lists)
+        val candidatesJson = EditorListCandidate.toJson(shownLists)
         val defaultList = lists.firstOrNull()
         val addAction = actionRunCallback<AddInEditorAction>(
             actionParametersOf(
@@ -287,7 +294,7 @@ class TodoWidget : GlanceAppWidget() {
             quickAddAction(defaultList.entityId, defaultList.name, defaultList.supportedFeatures, appWidgetId, startVoice = true)
         } else null
 
-        val hideListHeader = settings.hideSingleListName && lists.size == 1 && !rowContext.agenda
+        val hideListHeader = settings.hideSingleListName && shownLists.size == 1 && !rowContext.agenda
 
         // One icon per list, shared by its header and every row of it.
         val listIconPx = (LIST_ICON_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
@@ -320,7 +327,10 @@ class TodoWidget : GlanceAppWidget() {
                 .padding(horizontal = outerPadding, vertical = outerPadding)
         ) {
             // Fixed header: never scrolls, always holds the +.
-            HeaderBar(settings, titleAction, addAction, micAction, headerCounts, updated)
+            HeaderBar(
+                settings, titleAction, addAction, micAction, headerCounts, updated,
+                filter, pickCategories = if (shownLists.size > 1) pickCategoriesAction(context, appWidgetId) else null
+            )
 
             if (lists.isEmpty()) {
                 Box(
@@ -389,10 +399,18 @@ class TodoWidget : GlanceAppWidget() {
                         )
                         itemRows += shown.size
                     }
+                    if (listsForRows.isEmpty()) {
+                        groups.add(WidgetGroup(key = "filter_empty", label = "", items = emptyList(), heading = false, empty = true))
+                    }
                 }
                 lastItemRows = itemRows
 
-                val emptyText = if (rowContext.agenda) R.string.widget_agenda_empty else R.string.widget_all_done
+                val emptyText = when {
+                    filter.quick == QuickFilter.OVERDUE -> R.string.widget_filter_none_overdue
+                    filter.quick == QuickFilter.TODAY -> R.string.widget_filter_none_today
+                    rowContext.agenda -> R.string.widget_agenda_empty
+                    else -> R.string.widget_all_done
+                }
                 LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                     items(groups, itemId = { it.stableId }) { group ->
                         GroupCard(group, group.list?.let { listIcons[it.entityId] }, settings, appWidgetId, emptyText) { row ->
@@ -524,16 +542,20 @@ class TodoWidget : GlanceAppWidget() {
         addAction: Action,
         micAction: Action?,
         counts: HeaderCounts,
-        updated: String?
+        updated: String?,
+        filter: WidgetFilter,
+        pickCategories: Action?
     ) {
         val context = LocalContext.current
         val compact = settings.compactMode
+        val widgetWidth = feedWidgetWidthDp()
+        val inside = if (widgetWidth > 0) widgetWidth - 2 * (if (compact) 8 else 14) else 0
         if (settings.showTitle) {
             val buttonSize = if (compact) 32.dp else 36.dp
             Row(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .padding(bottom = if (compact) 4.dp else 8.dp),
+                    .padding(bottom = if (compact) 0.dp else 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -581,13 +603,10 @@ class TodoWidget : GlanceAppWidget() {
             }
             // The counters on a row of their own, like the tabs of the Money widget.
             Box(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (compact) 6.dp else 10.dp)
-                    .clickable(titleAction),
+                modifier = GlanceModifier.fillMaxWidth().padding(bottom = if (compact) 2.dp else 5.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                HeaderCounters(counts, settings)
+                HeaderFilters(counts, filter, pickCategories, settings, inside)
             }
         } else {
             val buttonSize = if (compact) 28.dp else 32.dp
@@ -601,7 +620,8 @@ class TodoWidget : GlanceAppWidget() {
                     modifier = GlanceModifier.defaultWeight().clickable(actionRunCallback<OpenAppAction>()),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    HeaderCounters(counts, settings)
+                    val buttons = buttonSize.value.toInt() + if (micAction != null) buttonSize.value.toInt() + 4 else 0
+                    HeaderFilters(counts, filter, pickCategories, settings, if (inside > 0) inside - buttons else 0)
                 }
                 if (micAction != null) {
                     HeaderIconButton(R.drawable.ic_widget_mic, R.string.cd_voice_input, micAction, buttonSize)
@@ -612,56 +632,156 @@ class TodoWidget : GlanceAppWidget() {
         }
     }
 
-    /** Pills with an icon: overdue (only when something is late), due today, and all open items. */
+    /**
+     * The counters, each a filter: overdue (only when something is late, or while it is on), due today, and all
+     * open items. Then the category button, and a clear button while anything is filtered. A filter that is on is
+     * filled with a strong color. [widthDp] is the room for the row, 0 when unknown.
+     */
     @Composable
-    private fun HeaderCounters(counts: HeaderCounts, settings: WidgetSettings) {
+    private fun HeaderFilters(
+        counts: HeaderCounts, filter: WidgetFilter, pickCategories: Action?, settings: WidgetSettings, widthDp: Int
+    ) {
         val context = LocalContext.current
         val colors = LocalFeedColors.current
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (counts.overdue > 0) {
-                CounterPill(
-                    R.drawable.ic_line_alert, context.getString(R.string.widget_count_overdue, counts.overdue),
-                    colors.badBack, colors.bad, settings
-                )
-                Spacer(GlanceModifier.width(6.dp))
+        val shown = buildList {
+            if (counts.overdue > 0 || filter.quick == QuickFilter.OVERDUE) {
+                add(Counter(QuickFilter.OVERDUE, R.drawable.ic_line_alert, R.string.widget_count_overdue, counts.overdue))
             }
-            CounterPill(
-                R.drawable.ic_line_calendar, context.getString(R.string.widget_count_today, counts.today),
-                colors.selected, colors.onSelected, settings
-            )
-            Spacer(GlanceModifier.width(6.dp))
-            CounterPill(
-                R.drawable.ic_line_list, context.getString(R.string.widget_count_open, counts.open),
-                colors.chip, colors.text, settings
-            )
+            add(Counter(QuickFilter.TODAY, R.drawable.ic_line_calendar, R.string.widget_count_today, counts.today))
+            add(Counter(QuickFilter.OPEN, R.drawable.ic_line_list, R.string.widget_count_open, counts.open))
+        }
+        val height = if (settings.compactMode) 22 else 26
+        val picked = if (filter.lists.isEmpty()) "" else filter.lists.size.toString()
+        val fit = FilterBarFit.of(
+            widthDp,
+            labels = shown.map { context.getString(it.label, it.count) },
+            categories = picked.takeIf { pickCategories != null },
+            clear = filter.isOn,
+            pillHeightDp = height,
+            textDp = (settings.fontSize.headerSp - 1f) * context.resources.configuration.fontScale
+        )
+        // Three counters, the category button and the clear button, with their gaps: 9 of the 10 a Glance Row holds.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            shown.forEachIndexed { index, counter ->
+                if (index > 0) Spacer(GlanceModifier.width(FilterBarFit.GAP_DP.dp))
+                val on = filter.quick == counter.filter
+                val late = counter.filter == QuickFilter.OVERDUE
+                FilterPill(
+                    icon = counter.icon.takeIf { fit != FilterBarFit.WORDS },
+                    label = if (fit == FilterBarFit.NUMBERS) counter.count.toString() else context.getString(counter.label, counter.count),
+                    description = when {
+                        on -> context.getString(R.string.widget_filter_on)
+                        fit == FilterBarFit.NUMBERS -> context.getString(counter.label, counter.count)
+                        else -> null
+                    },
+                    background = when {
+                        on && late -> colors.bad
+                        on -> colors.accent
+                        late -> colors.badBack
+                        else -> colors.chip
+                    },
+                    content = when {
+                        on && late -> GlanceTheme.colors.onError
+                        on -> GlanceTheme.colors.onPrimary
+                        late -> colors.bad
+                        else -> colors.text
+                    },
+                    action = actionRunCallback<QuickFilterAction>(
+                        actionParametersOf(QuickFilterAction.PARAM_FILTER to counter.filter.name)
+                    ),
+                    height = height.dp,
+                    settings = settings
+                )
+            }
+            if (pickCategories != null) {
+                Spacer(GlanceModifier.width(FilterBarFit.GAP_DP.dp))
+                val on = filter.lists.isNotEmpty()
+                FilterPill(
+                    icon = R.drawable.ic_line_categories,
+                    label = picked,
+                    description = context.getString(R.string.widget_filter_categories),
+                    background = if (on) colors.accent else colors.chip,
+                    content = if (on) GlanceTheme.colors.onPrimary else colors.text,
+                    action = pickCategories,
+                    height = height.dp,
+                    settings = settings,
+                    arrow = true
+                )
+            }
+            if (filter.isOn) {
+                Spacer(GlanceModifier.width(FilterBarFit.GAP_DP.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .size(width = height.dp, height = height.dp + TAP_MARGIN)
+                        .clickable(actionRunCallback<ClearFiltersAction>()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = GlanceModifier.size(height.dp).cornerRadius(height.dp / 2).background(colors.chip),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_line_close),
+                            contentDescription = context.getString(R.string.widget_filter_clear),
+                            modifier = GlanceModifier.size(14.dp),
+                            colorFilter = ColorFilter.tint(colors.text)
+                        )
+                    }
+                }
+            }
         }
     }
 
+    /** Opens the list of categories to tick; null when it isn't known which widget this is. */
+    private fun pickCategoriesAction(context: Context, appWidgetId: String): Action? =
+        appWidgetId.toIntOrNull()?.let { actionStartActivity(CategoryFilterActivity.intent(context, it)) }
+
+    /** One counter of the header: what a tap filters to, and how it is drawn. */
+    private class Counter(val filter: QuickFilter, @DrawableRes val icon: Int, @StringRes val label: Int, val count: Int)
+
+    /** A pill to tap. The area that takes the tap is a little taller than the pill. */
     @Composable
-    private fun CounterPill(
-        @DrawableRes icon: Int, label: String, background: ColorProvider, content: ColorProvider, settings: WidgetSettings
+    private fun FilterPill(
+        @DrawableRes icon: Int?, label: String, description: String?, background: ColorProvider, content: ColorProvider,
+        action: Action, height: Dp, settings: WidgetSettings, arrow: Boolean = false
     ) {
-        val height = if (settings.compactMode) 22.dp else 26.dp
-        Row(
-            modifier = GlanceModifier.height(height).cornerRadius(height / 2).background(background).padding(horizontal = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                provider = ImageProvider(icon),
-                contentDescription = null,
-                modifier = GlanceModifier.size(13.dp),
-                colorFilter = ColorFilter.tint(content)
-            )
-            Spacer(GlanceModifier.width(5.dp))
-            Text(
-                text = label,
-                style = TextStyle(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (settings.fontSize.headerSp - 1f).sp,
-                    color = content
-                ),
-                maxLines = 1
-            )
+        Box(modifier = GlanceModifier.height(height + TAP_MARGIN).clickable(action), contentAlignment = Alignment.Center) {
+            Row(
+                modifier = GlanceModifier.height(height).cornerRadius(height / 2).background(background)
+                    .padding(horizontal = FilterBarFit.PILL_PADDING_DP.dp)
+                    .let { if (description != null) it.semantics { contentDescription = description } else it },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (icon != null) {
+                    Image(
+                        provider = ImageProvider(icon),
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(FilterBarFit.ICON_DP.dp),
+                        colorFilter = ColorFilter.tint(content)
+                    )
+                    if (label.isNotEmpty()) Spacer(GlanceModifier.width(FilterBarFit.ICON_GAP_DP.dp))
+                }
+                if (label.isNotEmpty()) {
+                    Text(
+                        text = label,
+                        style = TextStyle(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = (settings.fontSize.headerSp - 1f).sp,
+                            color = content
+                        ),
+                        maxLines = 1
+                    )
+                }
+                if (arrow) {
+                    Spacer(GlanceModifier.width(FilterBarFit.ARROW_GAP_DP.dp))
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_line_chevron_down),
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(FilterBarFit.ARROW_DP.dp),
+                        colorFilter = ColorFilter.tint(content)
+                    )
+                }
+            }
         }
     }
 
@@ -1111,6 +1231,23 @@ class TodoWidget : GlanceAppWidget() {
     companion object {
         private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+        /** How much taller than a filter pill the area around it is that takes the tap. */
+        private val TAP_MARGIN = 10.dp
+
+        /** Draws one widget again from what is saved, in the background. */
+        fun redraw(context: Context, appWidgetId: Int) {
+            val appContext = context.applicationContext
+            refreshScope.launch {
+                try {
+                    TodoWidget().publish(appContext, GlanceAppWidgetManager(appContext).getGlanceIdBy(appWidgetId))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("HAdo", "Redraw of widget $appWidgetId failed", e)
+                }
+            }
+        }
+
         /**
          * Re-renders every widget instance, e.g. after the app's theme setting changes. Returns at once;
          * the work runs in the background. Use [refreshAllNow] from a coroutine to wait for it.
@@ -1254,6 +1391,19 @@ object TodoWidgetKeys {
     val LAST_SYNC_KEY = longPreferencesKey("widget_last_sync")
     /** True when the last read failed: what is shown is from [LAST_SYNC_KEY]. */
     val SYNC_FAILED_KEY = booleanPreferencesKey("widget_sync_failed")
+    /** The counter that is on in the header, by [QuickFilter] name; absent when none is. */
+    val QUICK_FILTER_KEY = stringPreferencesKey("widget_quick_filter")
+    /** The categories (list ids) picked in the header; absent when all show. */
+    val FILTER_LISTS_KEY = stringSetPreferencesKey("widget_filter_lists")
+
+    fun filter(prefs: Preferences): WidgetFilter =
+        WidgetFilter(QuickFilter.parse(prefs[QUICK_FILTER_KEY]), prefs[FILTER_LISTS_KEY].orEmpty())
+
+    fun putFilter(prefs: MutablePreferences, filter: WidgetFilter) {
+        val quick = filter.quick
+        if (quick == null) prefs.remove(QUICK_FILTER_KEY) else prefs[QUICK_FILTER_KEY] = quick.name
+        if (filter.lists.isEmpty()) prefs.remove(FILTER_LISTS_KEY) else prefs[FILTER_LISTS_KEY] = filter.lists
+    }
 }
 
 fun pendingToggleKey(entityId: String, itemUid: String): String = "$entityId|$itemUid"

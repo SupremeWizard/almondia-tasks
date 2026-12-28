@@ -12,7 +12,9 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import com.baer.hado.almondia.QuickFilter
 import com.baer.hado.almondia.TaskCompletion
+import com.baer.hado.almondia.WidgetFilter
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.model.TodoItem
 import com.baer.hado.data.local.TokenManager
@@ -243,6 +245,29 @@ class ToggleItemAction : ActionCallback {
 
 private fun TodoItem.withStatus(itemUid: String, status: TodoItemStatus): TodoItem {
     return if (uid == itemUid) copy(status = status) else this
+}
+
+/** A counter in the header was tapped: show only its items, or everything again when it was already on. */
+class QuickFilterAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val tapped = QuickFilter.parse(parameters[PARAM_FILTER]) ?: return
+        updateAppWidgetState(context, glanceId) { prefs ->
+            TodoWidgetKeys.putFilter(prefs, TodoWidgetKeys.filter(prefs).tapped(tapped))
+        }
+        TodoWidget().publish(context, glanceId)
+    }
+
+    companion object {
+        val PARAM_FILTER = ActionParameters.Key<String>("quick_filter")
+    }
+}
+
+/** The clear button beside the filters: no counter and no category picked any more. */
+class ClearFiltersAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        updateAppWidgetState(context, glanceId) { prefs -> TodoWidgetKeys.putFilter(prefs, WidgetFilter()) }
+        TodoWidget().publish(context, glanceId)
+    }
 }
 
 class RefreshAction : ActionCallback {

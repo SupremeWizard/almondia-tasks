@@ -4,4 +4,15 @@
     <string name="widget_count_today" tools:ignore="MissingTranslation">%1$d today</string>
     <string name="widget_count_open" tools:ignore="MissingTranslation">%1$d open</string>
     <string name="widget_more_in_app" tools:ignore="MissingTranslation">+%1$d more in the app</string>
+
+    <!-- 1.12.0: filters in the header -->
+    <string name="widget_filter_on" tools:ignore="MissingTranslation">Filter on</string>
+    <string name="widget_filter_categories" tools:ignore="MissingTranslation">Filter by category</string>
+    <string name="widget_filter_clear" tools:ignore="MissingTranslation">Clear filters</string>
+    <string name="widget_filter_none_overdue" tools:ignore="MissingTranslation">Nothing overdue</string>
+    <string name="widget_filter_none_today" tools:ignore="MissingTranslation">Nothing due today</string>
+    <string name="category_filter_title" tools:ignore="MissingTranslation">Categories</string>
+    <string name="category_filter_all" tools:ignore="MissingTranslation">All categories</string>
+    <string name="category_filter_clear" tools:ignore="MissingTranslation">Clear</string>
+    <string name="category_filter_done" tools:ignore="MissingTranslation">Done</string>
 </resources>

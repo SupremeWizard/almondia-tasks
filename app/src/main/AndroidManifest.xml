@@ -81,6 +81,14 @@
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- The ToDo widget's category button: a small window over the home screen -->
+        <activity
+            android:name=".widget.CategoryFilterActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.HAdo.QuickAdd"
+            android:taskAffinity="" />
+
         <!-- Former item detail popup: now forwards to ItemEditorActivity (kept for old pending intents) -->
         <activity
             android:name=".widget.ItemDetailActivity"

@@ -29,7 +29,8 @@ internal object RowBudget {
     const val TITLE_CHARS = 120
     const val NOTES_CHARS = 160
 
-    private const val SHELL_BYTES = 10_000
+    /** The header with its title, buttons and up to five filters to tap. */
+    private const val SHELL_BYTES = 22_000
     private const val ITEM_BYTES = 3_100
     private const val TAP_BYTES = 1_850
     private const val NOTES_BYTES = 600

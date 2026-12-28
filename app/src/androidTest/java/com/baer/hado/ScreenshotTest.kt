@@ -53,6 +53,8 @@ import com.baer.hado.notifications.OverdueNotifier
 import com.baer.hado.ui.MainActivity
 import com.baer.hado.ui.settings.SettingsNav
 import com.baer.hado.ui.settings.SettingsPageId
+import com.baer.hado.almondia.QuickFilter
+import com.baer.hado.almondia.WidgetFilter
 import com.baer.hado.widget.FeedSettingsActivity
 import com.baer.hado.widget.FeedWidgetKeys
 import com.baer.hado.widget.ItemEditorActivity
@@ -981,6 +983,131 @@ class ScreenshotTest {
         )
         Log.i(TAG, "rowOrder e2e: saved=$saved expected=$expected " + if (saved == expected) "PASS" else "FAIL")
         widgetShot("35_widget_after_settings_change_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA, rowOrder = saved)
+    }
+
+    // --- Filters in the ToDo widget's header ---
+
+    private val furnace = "Replace furnace filter"
+    private val synology = "Check Synology backup"
+
+    private fun hasDescription(view: android.view.View, description: String): Boolean {
+        var found = false
+        instrumentation.runOnMainSync { found = findDescription(view, description) != null }
+        return found
+    }
+
+    private fun tapDescription(view: android.view.View, description: String) {
+        var box: android.graphics.Rect? = null
+        instrumentation.runOnMainSync { box = findDescription(view, description) }
+        val at = box ?: error("$description not on the widget")
+        device.click(at.centerX(), at.centerY())
+    }
+
+    /** True once the widget shows all of [shown] and none of [gone]. */
+    private fun widgetSettles(view: android.view.View, shown: List<String>, gone: List<String>, waitMs: Long = 12_000): Boolean {
+        val end = System.currentTimeMillis() + waitMs
+        while (true) {
+            if (shown.all { onWidget(view, it) } && gone.none { onWidget(view, it) }) return true
+            if (System.currentTimeMillis() >= end) return false
+            Thread.sleep(400)
+        }
+    }
+
+    private fun savedFilter(): WidgetFilter? = boundWidgetId?.let { id ->
+        runBlocking {
+            TodoWidgetKeys.filter(
+                androidx.glance.appwidget.state.getAppWidgetState(
+                    context, androidx.glance.state.PreferencesGlanceStateDefinition,
+                    GlanceAppWidgetManager(context).getGlanceIdBy(id)
+                )
+            )
+        }
+    }
+
+    /** Each counter filters by a tap, a second tap or the clear button shows everything again. */
+    @Test
+    fun t35a_quickFilters() = widgetShot("35a_widget_filters_off_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA) { widget ->
+        settingsCheck("the clear button hides while nothing is filtered", !hasDescription(widget, "Clear filters"))
+        tapText(widget, "1 overdue")
+        settingsCheck("a tap on overdue shows only the late item", widgetSettles(widget, listOf(furnace), listOf(LADDER_SUMMARY, "Milk", synology)))
+        settingsCheck("the counters keep their numbers under a filter", onWidget(widget, "3 today") && onWidget(widget, "8 open"))
+        settingsCheck("the clear button shows", hasDescription(widget, "Clear filters"))
+        settle()
+        capture("35a1_widget_filter_overdue_light")
+        tapText(widget, "3 today")
+        settingsCheck("a tap on today takes over from overdue", widgetSettles(widget, listOf(LADDER_SUMMARY, "Milk"), listOf(furnace, synology)))
+        settle()
+        capture("35a2_widget_filter_today_light")
+        // A refresh redraws the widget from a new read of the lists; the filter has to stay.
+        tapDescription(widget, "Refresh")
+        Thread.sleep(6000)
+        settingsCheck("the filter stays on after a refresh", widgetSettles(widget, listOf(LADDER_SUMMARY, "Milk"), listOf(furnace, synology)) && savedFilter()?.quick == QuickFilter.TODAY)
+        tapText(widget, "3 today")
+        settingsCheck("a second tap shows everything again", widgetSettles(widget, listOf(furnace, LADDER_SUMMARY, "Milk"), emptyList()))
+        settingsCheck("the clear button goes with the filter", !hasDescription(widget, "Clear filters"))
+        tapText(widget, "8 open")
+        settingsCheck("a tap on open is a filter too", waitForDescription(widget, "Clear filters") && savedFilter()?.quick == QuickFilter.OPEN)
+        settingsCheck("open keeps every open item", widgetSettles(widget, listOf(furnace, LADDER_SUMMARY, "Milk"), emptyList()))
+        tapDescription(widget, "Clear filters")
+        settingsCheck("the clear button takes the filter off", widgetSettles(widget, listOf(furnace, LADDER_SUMMARY), emptyList()) && savedFilter()?.isOn == false)
+    }
+
+    private fun waitForDescription(view: android.view.View, description: String): Boolean {
+        repeat(24) {
+            if (hasDescription(view, description)) return true
+            Thread.sleep(400)
+        }
+        return false
+    }
+
+    /** The category button opens the lists to tick; two of them filter the widget, together with a counter. */
+    @Test
+    fun t35b_categoryFilter() = widgetShot("35b_widget_categories_off_dark", ThemeMode.DARK, WidgetSettings.Layout.BY_LIST) { widget ->
+        tapDescription(widget, "Filter by category")
+        settingsCheck("the category button opens the lists", onScreen("Categories") && onScreen("All categories") && onScreen(GROCERIES_LIST) && onScreen(LAB_LIST))
+        tapOnScreen(GROCERIES_LIST)
+        tapOnScreen(LAB_LIST)
+        settle()
+        capture("35b1_category_window_dark")
+        tapOnScreen("Done")
+        settingsCheck("the window closes", offScreen("All categories"))
+        settingsCheck("two categories are picked", savedFilter()?.lists == setOf(listId(GROCERIES_LIST), listId(LAB_LIST)))
+        settingsCheck("only the picked categories show", widgetSettles(widget, listOf("Milk", synology), listOf(furnace, LADDER_SUMMARY)))
+        settingsCheck("the counters follow the categories", widgetSettles(widget, listOf("1 today"), listOf("1 overdue", "8 open")))
+        settle()
+        capture("35b2_widget_two_categories_dark")
+        tapText(widget, "1 today")
+        settingsCheck("a counter and the categories work together", widgetSettles(widget, listOf("Milk"), listOf(synology, furnace, LADDER_SUMMARY)))
+        settle()
+        capture("35b3_widget_category_and_today_dark")
+        tapDescription(widget, "Clear filters")
+        settingsCheck("the clear button takes both off", widgetSettles(widget, listOf(furnace, LADDER_SUMMARY, "8 open"), emptyList()) && savedFilter()?.isOn == false)
+        tapDescription(widget, "Filter by category")
+        tapOnScreen(LAB_LIST)
+        tapOnScreen("Clear")
+        tapOnScreen("Done")
+        settingsCheck("Clear in the window takes the categories off", widgetSettles(widget, listOf(furnace, "8 open"), emptyList()) && savedFilter()?.isOn == false)
+    }
+
+    /** With every filter on, the row still fits: narrow, narrow without a title, and at the usual width. */
+    @Test
+    fun t35c_filterRowFits() {
+        val on = WidgetFilter(QuickFilter.TODAY, setOf(listId(GROCERIES_LIST), listId(HOME_LIST)))
+        fun check(width: Int): (android.view.View) -> Unit = { widget ->
+            val clear = arrayOfNulls<android.graphics.Rect>(1)
+            var right = 0
+            instrumentation.runOnMainSync {
+                clear[0] = findDescription(widget, "Clear filters")
+                val at = IntArray(2)
+                widget.getLocationOnScreen(at)
+                right = at[0] + widget.width
+            }
+            val box = clear[0]
+            settingsCheck("the clear button is whole on a $width dp widget ($box in $right)", box != null && box.width() >= box.height() * 0.9 && box.right < right)
+        }
+        widgetShot("35c_widget_filters_narrow_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA, widthDp = 260, filter = on, afterCapture = check(260))
+        widgetShot("35c1_widget_filters_notitle_dark", ThemeMode.DARK, WidgetSettings.Layout.AGENDA, showTitle = false, filter = on, afterCapture = check(WIDGET_WIDTH_DP))
+        widgetShot("35c2_widget_filters_all_on_light", ThemeMode.LIGHT, WidgetSettings.Layout.BY_LIST, filter = on, afterCapture = check(WIDGET_WIDTH_DP))
     }
 
     // --- A widget as full as a real household's: about 115 open items on 11 lists ---
@@ -2111,6 +2238,8 @@ class ScreenshotTest {
         keepRowLimit: Boolean = false,
         syncFailed: Boolean = false,
         assigned: String = "ANYONE",
+        widthDp: Int = WIDGET_WIDTH_DP,
+        filter: WidgetFilter = WidgetFilter(),
         afterCapture: ((android.view.View) -> Unit)? = null
     ) = safely(name) {
         AppPreferencesManager.saveThemeMode(context, mode)
@@ -2136,11 +2265,12 @@ class ScreenshotTest {
         val idText = (appWidgetId ?: FAKE_WIDGET_ID).toString()
 
         val density = context.resources.displayMetrics.density
-        val w = (WIDGET_WIDTH_DP * density).toInt()
+        val w = (widthDp * density).toInt()
         val h = (WIDGET_HEIGHT_DP * density).toInt()
-        val options = widgetOptions()
+        val options = widgetOptions(widthDp)
+        if (appWidgetId != null) AppWidgetManager.getInstance(context).updateAppWidgetOptions(appWidgetId, options)
 
-        val size = DpSize(WIDGET_WIDTH_DP.dp, WIDGET_HEIGHT_DP.dp)
+        val size = DpSize(widthDp.dp, WIDGET_HEIGHT_DP.dp)
         // Bound: Glance state + publish(), shown by a real AppWidgetHostView (list rows come from Glance's
         // RemoteViewsService). Not bound: Glance compose() with the same state; its list stays empty because
         // a collection adapter needs a host view with a bound id.
@@ -2155,6 +2285,7 @@ class ScreenshotTest {
                     prefs[TodoWidgetKeys.RENDER_STAMP_KEY] = System.currentTimeMillis()
                     prefs[TodoWidgetKeys.LAST_SYNC_KEY] = System.currentTimeMillis() - 25 * 60_000L
                     prefs[TodoWidgetKeys.SYNC_FAILED_KEY] = syncFailed
+                    TodoWidgetKeys.putFilter(prefs, filter)
                     if (!keepRowLimit) prefs.remove(TodoWidgetKeys.ROW_LIMIT_KEY)
                 }
                 TodoWidget().publish(context, glanceId)
@@ -2222,7 +2353,7 @@ class ScreenshotTest {
                 val line = if (syncFailed) "Can't update, from " else "Updated "
                 val look = mapOf(
                     "update line" to (!showTitle || tree.contains("\"$line")),
-                    "counters" to tree.contains(" open\""),
+                    "counters" to (tree.contains(" open\"") || widthDp < WIDGET_WIDTH_DP),
                     "no picture signs" to (!tree.contains("\uD83D\uDCC5") && !tree.contains("\u26A0"))
                 )
                 Log.i(TAG, "widget look $name: $look " + if (look.values.all { it }) "PASS" else "FAIL")
