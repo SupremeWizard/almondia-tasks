@@ -1,49 +1,65 @@
 package com.baer.hado.widget
 
-/** How much each counter of the ToDo widget's header shows, so that the whole row of filters fits its width. */
-internal enum class FilterBarFit {
+/**
+ * How much the filters in the ToDo widget's header show, from the fullest form to the smallest, so that the whole
+ * row fits the widget's width and the clear button at its end is never cut off.
+ */
+internal enum class FilterBarFit(
+    val icons: Boolean, val words: Boolean, val arrow: Boolean, val everyCounter: Boolean, val paddingDp: Int, val gapDp: Int
+) {
     /** Icon, number and word. */
-    FULL,
+    FULL(icons = true, words = true, arrow = true, everyCounter = true, paddingDp = 9, gapDp = 6),
     /** Number and word. */
-    WORDS,
+    WORDS(icons = false, words = true, arrow = true, everyCounter = true, paddingDp = 9, gapDp = 6),
     /** Icon and number. */
-    NUMBERS;
+    NUMBERS(icons = true, words = false, arrow = true, everyCounter = true, paddingDp = 9, gapDp = 6),
+    /** Icon and number, closer together. */
+    TIGHT(icons = true, words = false, arrow = false, everyCounter = true, paddingDp = 6, gapDp = 4),
+    /** The same with one counter less: there is no room for all three. */
+    FEWER(icons = true, words = false, arrow = false, everyCounter = false, paddingDp = 6, gapDp = 4);
+
+    /** A counter as it can be drawn: "3 today", or just "3". */
+    class Label(val full: String, val number: String)
+
+    /** Width of the whole row in this form. [text] is the width of a piece of the header's text. */
+    fun widthDp(labels: List<Label>, categories: String?, clear: Boolean, pillHeightDp: Int, text: (String) -> Float): Float {
+        val counters = if (everyCounter) labels else labels.dropLast(1)
+        var width = 0f
+        counters.forEachIndexed { index, label ->
+            if (index > 0) width += gapDp
+            width += 2 * paddingDp + (if (icons) ICON_DP + ICON_GAP_DP else 0) + text(if (words) label.full else label.number)
+        }
+        if (categories != null) {
+            width += gapDp + 2 * paddingDp + ICON_DP
+            if (categories.isNotEmpty()) width += ICON_GAP_DP + text(categories)
+            if (arrow) width += ARROW_GAP_DP + ARROW_DP
+        }
+        if (clear) width += gapDp + pillHeightDp
+        return width
+    }
 
     companion object {
-        const val PILL_PADDING_DP = 9
         const val ICON_DP = 13
         const val ICON_GAP_DP = 5
-        const val GAP_DP = 6
         const val ARROW_DP = 10
         const val ARROW_GAP_DP = 3
 
-        /** Average width of a character of the header's text, as a part of its size. A little wide, to be safe. */
-        private const val CHAR = 0.53f
+        /** Room some launchers keep around a widget although they count it in its width: 8 dp on each side. */
+        const val AROUND_DP = 16
 
         /** When the launcher does not say how wide the widget is. */
-        private const val UNKNOWN_WIDTH_DP = 280
+        private const val UNKNOWN_WIDTH_DP = 240
 
         /**
-         * The fullest form that fits [widthDp]. [labels] are the counters as "3 today"; [categories] is what the
-         * category button says: null without that button, "" for only its icon, else the number picked.
+         * The fullest form that fits [widthDp], 0 when unknown. [categories] is what the category button says:
+         * null without that button, "" for only its icon, else the number picked. The last of [labels] is the one
+         * that goes first when there is no room for all.
          */
         fun of(
-            widthDp: Int, labels: List<String>, categories: String?, clear: Boolean, pillHeightDp: Int, textDp: Float
+            widthDp: Int, labels: List<Label>, categories: String?, clear: Boolean, pillHeightDp: Int, text: (String) -> Float
         ): FilterBarFit {
-            val room = (if (widthDp > 0) widthDp else UNKNOWN_WIDTH_DP).toFloat()
-            fun text(value: String) = value.length * CHAR * textDp
-            val icon = ICON_DP + ICON_GAP_DP
-            val rest = (if (categories == null) 0f else {
-                GAP_DP + 2f * PILL_PADDING_DP + ICON_DP + ARROW_GAP_DP + ARROW_DP +
-                    if (categories.isEmpty()) 0f else ICON_GAP_DP + text(categories)
-            }) + if (clear) GAP_DP + pillHeightDp else 0
-            val gaps = GAP_DP * (labels.size - 1).coerceAtLeast(0) + 2f * PILL_PADDING_DP * labels.size
-            val words = labels.sumOf { text(it).toDouble() }.toFloat()
-            return when {
-                rest + gaps + words + icon * labels.size <= room -> FULL
-                rest + gaps + words <= room -> WORDS
-                else -> NUMBERS
-            }
+            val room = if (widthDp > 0) widthDp - AROUND_DP else UNKNOWN_WIDTH_DP - AROUND_DP
+            return entries.firstOrNull { it.widthDp(labels, categories, clear, pillHeightDp, text) <= room } ?: FEWER
         }
     }
 }

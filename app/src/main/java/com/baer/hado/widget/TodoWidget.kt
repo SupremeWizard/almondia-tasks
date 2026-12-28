@@ -643,35 +643,38 @@ class TodoWidget : GlanceAppWidget() {
     ) {
         val context = LocalContext.current
         val colors = LocalFeedColors.current
-        val shown = buildList {
+        val counters = buildList {
             if (counts.overdue > 0 || filter.quick == QuickFilter.OVERDUE) {
                 add(Counter(QuickFilter.OVERDUE, R.drawable.ic_line_alert, R.string.widget_count_overdue, counts.overdue))
             }
             add(Counter(QuickFilter.TODAY, R.drawable.ic_line_calendar, R.string.widget_count_today, counts.today))
             add(Counter(QuickFilter.OPEN, R.drawable.ic_line_list, R.string.widget_count_open, counts.open))
         }
+        // The one that goes when there is no room for all: open, unless it is the filter that is on.
+        val spare = if (filter.quick == QuickFilter.OPEN) QuickFilter.TODAY else QuickFilter.OPEN
         val height = if (settings.compactMode) 22 else 26
         val picked = if (filter.lists.isEmpty()) "" else filter.lists.size.toString()
         val fit = FilterBarFit.of(
             widthDp,
-            labels = shown.map { context.getString(it.label, it.count) },
+            labels = counters.sortedBy { it.filter == spare }.map { FilterBarFit.Label(context.getString(it.label, it.count), it.count.toString()) },
             categories = picked.takeIf { pickCategories != null },
             clear = filter.isOn,
             pillHeightDp = height,
-            textDp = (settings.fontSize.headerSp - 1f) * context.resources.configuration.fontScale
+            text = headerTextWidth(context, settings)
         )
+        val shown = if (fit.everyCounter) counters else counters.filter { it.filter != spare }
         // Three counters, the category button and the clear button, with their gaps: 9 of the 10 a Glance Row holds.
         Row(verticalAlignment = Alignment.CenterVertically) {
             shown.forEachIndexed { index, counter ->
-                if (index > 0) Spacer(GlanceModifier.width(FilterBarFit.GAP_DP.dp))
+                if (index > 0) Spacer(GlanceModifier.width(fit.gapDp.dp))
                 val on = filter.quick == counter.filter
                 val late = counter.filter == QuickFilter.OVERDUE
                 FilterPill(
-                    icon = counter.icon.takeIf { fit != FilterBarFit.WORDS },
-                    label = if (fit == FilterBarFit.NUMBERS) counter.count.toString() else context.getString(counter.label, counter.count),
+                    icon = counter.icon.takeIf { fit.icons },
+                    label = if (fit.words) context.getString(counter.label, counter.count) else counter.count.toString(),
                     description = when {
                         on -> context.getString(R.string.widget_filter_on, context.getString(counter.label, counter.count))
-                        fit == FilterBarFit.NUMBERS -> context.getString(counter.label, counter.count)
+                        !fit.words -> context.getString(counter.label, counter.count)
                         else -> null
                     },
                     background = when {
@@ -690,11 +693,12 @@ class TodoWidget : GlanceAppWidget() {
                         actionParametersOf(QuickFilterAction.PARAM_FILTER to counter.filter.name)
                     ),
                     height = height.dp,
+                    padding = fit.paddingDp.dp,
                     settings = settings
                 )
             }
             if (pickCategories != null) {
-                Spacer(GlanceModifier.width(FilterBarFit.GAP_DP.dp))
+                Spacer(GlanceModifier.width(fit.gapDp.dp))
                 val on = filter.lists.isNotEmpty()
                 FilterPill(
                     icon = R.drawable.ic_line_categories,
@@ -704,12 +708,13 @@ class TodoWidget : GlanceAppWidget() {
                     content = if (on) GlanceTheme.colors.onPrimary else colors.text,
                     action = pickCategories,
                     height = height.dp,
+                    padding = fit.paddingDp.dp,
                     settings = settings,
-                    arrow = true
+                    arrow = fit.arrow
                 )
             }
             if (filter.isOn) {
-                Spacer(GlanceModifier.width(FilterBarFit.GAP_DP.dp))
+                Spacer(GlanceModifier.width(fit.gapDp.dp))
                 Box(
                     modifier = GlanceModifier
                         .size(width = height.dp, height = height.dp + TAP_MARGIN)
@@ -736,6 +741,18 @@ class TodoWidget : GlanceAppWidget() {
     private fun pickCategoriesAction(context: Context, appWidgetId: String): Action? =
         appWidgetId.toIntOrNull()?.let { actionStartActivity(CategoryFilterActivity.intent(context, it)) }
 
+    /** Measures the header's text in dp, in the phone's own font and text size. */
+    private fun headerTextWidth(context: Context, settings: WidgetSettings): (String) -> Float {
+        val metrics = context.resources.displayMetrics
+        val paint = android.text.TextPaint().apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            textSize = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, settings.fontSize.headerSp - 1f, metrics
+            )
+        }
+        return { text -> kotlin.math.ceil(paint.measureText(text)) / metrics.density }
+    }
+
     /** One counter of the header: what a tap filters to, and how it is drawn. */
     private class Counter(val filter: QuickFilter, @DrawableRes val icon: Int, @StringRes val label: Int, val count: Int)
 
@@ -743,12 +760,12 @@ class TodoWidget : GlanceAppWidget() {
     @Composable
     private fun FilterPill(
         @DrawableRes icon: Int?, label: String, description: String?, background: ColorProvider, content: ColorProvider,
-        action: Action, height: Dp, settings: WidgetSettings, arrow: Boolean = false
+        action: Action, height: Dp, padding: Dp, settings: WidgetSettings, arrow: Boolean = false
     ) {
         Box(modifier = GlanceModifier.height(height + TAP_MARGIN).clickable(action), contentAlignment = Alignment.Center) {
             Row(
                 modifier = GlanceModifier.height(height).cornerRadius(height / 2).background(background)
-                    .padding(horizontal = FilterBarFit.PILL_PADDING_DP.dp)
+                    .padding(horizontal = padding)
                     .let { if (description != null) it.semantics { contentDescription = description } else it },
                 verticalAlignment = Alignment.CenterVertically
             ) {

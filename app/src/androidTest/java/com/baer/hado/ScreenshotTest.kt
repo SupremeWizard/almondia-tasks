@@ -1049,12 +1049,22 @@ class ScreenshotTest {
         settingsCheck("a tap on open is a filter too", waitForDescription(widget, "Clear filters") && savedFilter()?.quick == QuickFilter.OPEN)
         settingsCheck("open keeps every open item", widgetSettles(widget, listOf(furnace, LADDER_SUMMARY, "Milk"), emptyList()))
         tapDescription(widget, "Clear filters")
-        settingsCheck("the clear button takes the filter off", widgetSettles(widget, listOf(furnace, LADDER_SUMMARY), emptyList()) && savedFilter()?.isOn == false)
+        // The rows are the same with and without this filter, so the button itself says when the redraw is there.
+        settingsCheck("the clear button takes the filter off", noDescription(widget, "Clear filters") && savedFilter()?.isOn == false)
+        settingsCheck("everything still shows after that", widgetSettles(widget, listOf(furnace, LADDER_SUMMARY), emptyList()))
     }
 
     private fun waitForDescription(view: android.view.View, description: String): Boolean {
         repeat(24) {
             if (hasDescription(view, description)) return true
+            Thread.sleep(400)
+        }
+        return false
+    }
+
+    private fun noDescription(view: android.view.View, description: String): Boolean {
+        repeat(24) {
+            if (!hasDescription(view, description)) return true
             Thread.sleep(400)
         }
         return false
@@ -1094,18 +1104,30 @@ class ScreenshotTest {
     fun t35c_filterRowFits() {
         val on = WidgetFilter(QuickFilter.TODAY, setOf(listId(GROCERIES_LIST), listId(HOME_LIST)))
         fun check(width: Int): (android.view.View) -> Unit = { widget ->
-            val clear = arrayOfNulls<android.graphics.Rect>(1)
-            var right = 0
+            var whole = false
+            var details = ""
             instrumentation.runOnMainSync {
-                clear[0] = findDescription(widget, "Clear filters")
-                val at = IntArray(2)
-                widget.getLocationOnScreen(at)
-                right = at[0] + widget.width
+                fun find(view: android.view.View): android.view.View? {
+                    if (view.isShown && view.contentDescription?.toString() == "Clear filters") return view
+                    if (view is ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
+                    return null
+                }
+                val button = find(widget)
+                // What is really visible of it, and the room left to the widget's edge.
+                val seen = android.graphics.Rect()
+                val all = android.graphics.Rect()
+                if (button != null && button.getGlobalVisibleRect(seen) && widget.getGlobalVisibleRect(all)) {
+                    val density = context.resources.displayMetrics.density
+                    val toEdge = (all.right - seen.right) / density
+                    details = "${seen.width()} of ${button.width}, $toEdge dp to the edge"
+                    // The X is 14 dp in the middle of a 26 dp button; the widget pads 14 dp, the host 8.
+                    whole = seen.width() == button.width && button.width >= 13 * density && toEdge >= 14 + 8 + 5
+                }
             }
-            val box = clear[0]
-            settingsCheck("the clear button is whole on a $width dp widget ($box in $right)", box != null && box.width() >= box.height() * 0.9 && box.right < right)
+            settingsCheck("the clear button is whole on a $width dp widget ($details)", whole)
         }
         widgetShot("35c_widget_filters_narrow_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA, widthDp = 260, filter = on, afterCapture = check(260))
+        widgetShot("35c3_widget_filters_smallest_light", ThemeMode.LIGHT, WidgetSettings.Layout.AGENDA, widthDp = 200, filter = on, afterCapture = check(200))
         widgetShot("35c1_widget_filters_notitle_dark", ThemeMode.DARK, WidgetSettings.Layout.AGENDA, showTitle = false, filter = on, afterCapture = check(WIDGET_WIDTH_DP))
         widgetShot("35c2_widget_filters_all_on_light", ThemeMode.LIGHT, WidgetSettings.Layout.BY_LIST, filter = on, afterCapture = check(WIDGET_WIDTH_DP))
     }
@@ -2353,7 +2375,7 @@ class ScreenshotTest {
                 val line = if (syncFailed) "Can't update, from " else "Updated "
                 val look = mapOf(
                     "update line" to (!showTitle || tree.contains("\"$line")),
-                    "counters" to (tree.contains(" open\"") || widthDp < WIDGET_WIDTH_DP),
+                    "counters" to (tree.contains(" open\"") || !showTitle || widthDp < WIDGET_WIDTH_DP),
                     "no picture signs" to (!tree.contains("\uD83D\uDCC5") && !tree.contains("\u26A0"))
                 )
                 Log.i(TAG, "widget look $name: $look " + if (look.values.all { it }) "PASS" else "FAIL")

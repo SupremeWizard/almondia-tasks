@@ -1,13 +1,19 @@
 package com.baer.hado.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FilterBarFitTest {
-    private val labels = listOf("1 overdue", "3 today", "8 open")
+    private fun labels(overdue: Int = 1, today: Int = 3, open: Int = 8) = listOf(
+        FilterBarFit.Label("$overdue overdue", "$overdue"),
+        FilterBarFit.Label("$today today", "$today"),
+        FilterBarFit.Label("$open open", "$open")
+    )
 
-    private fun fit(width: Int, labels: List<String> = this.labels, picked: String? = "", clear: Boolean = false, text: Float = 12f) =
-        FilterBarFit.of(width, labels, picked, clear, pillHeightDp = 26, textDp = text)
+    private fun fit(
+        width: Int, labels: List<FilterBarFit.Label> = labels(), picked: String? = "", clear: Boolean = false, char: Float = 6f
+    ) = FilterBarFit.of(width, labels, picked, clear, pillHeightDp = 26) { it.length * char }
 
     @Test
     fun aWideWidgetShowsIconAndWord() {
@@ -16,26 +22,30 @@ class FilterBarFitTest {
     }
 
     @Test
-    fun theIconGoesFirstThenTheWord() {
-        assertEquals(FilterBarFit.WORDS, fit(332, picked = "2", clear = true))
-        assertEquals(FilterBarFit.NUMBERS, fit(240, picked = "2", clear = true))
+    fun narrowerWidgetsShowLessAndLess() {
+        val order = (600 downTo 150).map { fit(it, picked = "2", clear = true) }
+        assertEquals(FilterBarFit.entries, order.distinct())
+    }
+
+    @Test
+    fun theRowNeverNeedsMoreThanThereIs() {
+        for (width in 170..600) for (picked in listOf(null, "", "2", "11")) for (clear in listOf(true, false)) {
+            val form = fit(width, labels(3, 8, 24), picked, clear)
+            val needs = form.widthDp(labels(3, 8, 24), picked, clear, 26) { it.length * 6f }
+            assertTrue("$width dp, picked $picked, clear $clear: $form needs $needs", needs <= width - FilterBarFit.AROUND_DP)
+        }
     }
 
     @Test
     fun longNumbersAndLargeTextNeedMoreRoom() {
-        assertEquals(FilterBarFit.WORDS, fit(332, labels = listOf("12 overdue", "14 today", "118 open")))
-        assertEquals(FilterBarFit.NUMBERS, fit(332, text = 20f))
+        assertEquals(FilterBarFit.WORDS, fit(340, picked = "2", clear = true))
+        assertEquals(FilterBarFit.NUMBERS, fit(340, labels(112, 114, 1180), picked = "2", clear = true))
+        assertEquals(FilterBarFit.NUMBERS, fit(340, picked = "2", clear = true, char = 9f))
     }
 
     @Test
     fun withoutTheCategoryButtonThereIsRoomForMore() {
-        assertEquals(FilterBarFit.WORDS, fit(270))
-        assertEquals(FilterBarFit.FULL, fit(270, picked = null))
-    }
-
-    @Test
-    fun anUnknownWidthCountsAsNarrow() {
-        assertEquals(FilterBarFit.WORDS, fit(0))
-        assertEquals(FilterBarFit.NUMBERS, fit(0, picked = "2", clear = true))
+        assertEquals(FilterBarFit.WORDS, fit(290))
+        assertEquals(FilterBarFit.FULL, fit(290, picked = null))
     }
 }

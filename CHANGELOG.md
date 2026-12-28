@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The counters on top of the ToDo widget are filters: a tap on overdue, today or open shows only those items, and a second tap shows everything again. The one that is on is filled with a strong color
 - A category button beside them opens the widget's lists to tick, any number at once; the counters then count only those categories
 - A clear button, shown while anything is filtered, takes all filters off
-- Filters belong to one widget and stay on through refreshes. On a narrow widget the counters drop their icon, then their word, so the row fits
+- Filters belong to one widget and stay on through refreshes. On a narrow widget the counters show less, down to icon and number, so the whole row fits
 
 ### Changed
 - A tap on the row of counters no longer opens the app; the title above it still does
