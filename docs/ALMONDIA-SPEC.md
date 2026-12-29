@@ -47,7 +47,7 @@ F4. **Filters** (per widget): Assigned = Anyone | Me | a specific `person.*` (pe
     domain person); "Me" = the person entity whose `user_id` matches the signed-in HA user. The Me filter uses the
     card's "Mine" rule: created by me (missing Created = person.amit), assigned to me, or For me. New widgets
     default to Me; a specific person is strict (Assigned only). Types = any of
-    Task/Reminder/Alarm (default all). Lists = upstream list picker (default all except Deliveries and Shopping).
+    Task/Reminder/Alarm (default all). Lists = upstream list picker (default all except Deliveries and Shopping). Task lists only: checklists (label `checklist`), templates (label `checklist_template`) and Mealie to-do lists are never offered, selected or shown as tasks, even by an older selection or the empty "all" selection; see `almondia/ListKinds.kt`.
 F5. **Tap targets**: title bar opens Tasks & Reminders; item tap opens that item's edit panel in the HA Companion app
     via `homeassistant://navigate/personal-reminders/reminders#edit=<entity>:<uid>`; if the Companion app is not
     installed, open the item in the in-app editor. Setting "Open items in: Tasks & Reminders | Almondia Tasks".

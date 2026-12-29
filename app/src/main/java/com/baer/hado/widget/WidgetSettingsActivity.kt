@@ -59,6 +59,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.lifecycleScope
 import com.baer.hado.R
 import com.baer.hado.almondia.Agenda
+import com.baer.hado.almondia.ListKinds
 import com.baer.hado.almondia.Person
 import com.baer.hado.almondia.TaskPriority
 import com.baer.hado.almondia.TaskType
@@ -1113,9 +1114,11 @@ private suspend fun fetchAvailableLists(
             // Persons and colors for the filters; also finds out who "Me" is.
             AlmondiaStore.saveFromStates(context, accountId, states)
             AlmondiaStore.resolveMeIfNeeded(context, httpClient)
+            // Task lists only: checklists, templates and Mealie lists are never picked for the agenda.
+            val kinds = AlmondiaStore.refreshListKinds(context, httpClient)
 
             states
-                .filter { it.entity_id.startsWith("todo.") }
+                .filter { it.entity_id.startsWith("todo.") && ListKinds.isTaskList(it.entity_id, kinds) }
                 .map { state ->
                     val name = state.attributes?.get("friendly_name") as? String
                         ?: state.entity_id

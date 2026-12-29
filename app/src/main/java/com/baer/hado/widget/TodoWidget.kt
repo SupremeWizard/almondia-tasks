@@ -102,8 +102,13 @@ data class WidgetListData(
     val items: List<TodoItem>,
     val iconType: String? = null,  // "emoji", "mdi" or "image"
     val iconValue: String? = null,  // emoji chars, mdi:name, or absolute file path
-    val supportedFeatures: Int? = null
-)
+    val supportedFeatures: Int? = null,
+    /** "checklist" or "template" for a list of that kind (see [com.baer.hado.almondia.ListKinds]); null is a task list. */
+    val kind: String? = null
+) {
+    /** False for checklists and templates, which never show as tasks. */
+    val isTaskList: Boolean get() = com.baer.hado.almondia.ListKinds.fromStored(kind) == com.baer.hado.almondia.ListKind.TASKS
+}
 
 class TodoWidget : GlanceAppWidget() {
 

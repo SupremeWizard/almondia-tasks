@@ -58,6 +58,7 @@ class OverdueNotificationWorker @AssistedInject constructor(
             } else HaAlerts()
             val zone = java.time.ZoneId.systemDefault()
             lists
+                .filter { it.isTaskList }
                 .filter { selectedListIds.isEmpty() || it.entityId in selectedListIds }
                 .forEach { list ->
                     list.items

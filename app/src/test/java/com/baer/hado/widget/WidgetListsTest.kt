@@ -55,6 +55,30 @@ class WidgetListsTest {
         assertEquals(listOf(shopping, home, lab), WidgetLists.shown(all, settings))
     }
 
+    // Checklists and templates are never shown as tasks
+
+    private val packing = WidgetListData("todo.packing", "Packing", listOf(item("p")), supportedFeatures = 127, kind = "checklist")
+    private val basics = WidgetListData("todo.packing_basics", "Packing basics", listOf(item("t")), kind = "template")
+    private val withLists = listOf(home, packing, lab, basics, shopping)
+
+    @Test
+    fun noSelectionShowsTaskListsOnly() {
+        assertEquals(all, WidgetLists.shown(withLists, WidgetSettings()))
+    }
+
+    @Test
+    fun aSelectionThatNamesAListStillLeavesItOut() {
+        val settings = WidgetSettings(selectedListIds = setOf("todo.home", "todo.packing", "todo.packing_basics"))
+        assertEquals(listOf(home), WidgetLists.shown(withLists, settings))
+    }
+
+    @Test
+    fun theKindSurvivesTheStateJsonAndOlderStateReadsAsTasks() {
+        assertEquals(withLists, WidgetLists.parse(Gson().toJson(withLists)))
+        val older = WidgetLists.parse("[{\"entityId\":\"todo.home\",\"name\":\"Home\",\"items\":[]}]")
+        assertTrue(older.single().isTaskList)
+    }
+
     // Finding the tapped item
 
     @Test

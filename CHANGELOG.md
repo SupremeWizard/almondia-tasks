@@ -5,6 +5,11 @@ All notable changes to HAdo will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.1] - 2026-12-29
+
+### Fixed
+- Checklists (Packing, Yard looks), checklist templates and the Mealie grocery list never show as tasks: not in the agenda or By list layouts, not in a new widget's lists, not in the list pickers for widgets, notifications and shared lists, and not in overdue notifications. They are found by their Home Assistant label (`checklist`, `checklist_template`) and the Mealie integration, read with the widget refresh and kept when a read fails. Before the labels are first read, and for a user who is not a Home Assistant admin, Mealie lists (`todo.mealie_*`) are still kept out
+
 ## [1.13.0] - 2026-12-28
 
 ### Added

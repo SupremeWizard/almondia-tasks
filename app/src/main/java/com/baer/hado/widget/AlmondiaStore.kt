@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import com.baer.hado.almondia.CategoryColors
 import com.baer.hado.almondia.HaAlerts
+import com.baer.hado.almondia.ListKindSets
+import com.baer.hado.almondia.ListKinds
 import com.baer.hado.almondia.Person
 import com.baer.hado.almondia.Persons
 import com.baer.hado.almondia.AssignedFilter
@@ -140,6 +142,37 @@ object AlmondiaStore {
             Log.w("HAdo", "Could not read the persons", e)
             false
         }
+    }
+
+    /**
+     * Reads which to-do entities are checklists, templates or Mealie lists (one `POST /api/template`) and
+     * keeps the answer. Blocking; call from a background thread. A failed read (offline, or a user who is
+     * not an HA admin and may not render templates) keeps the last answer, so a list never drops back into
+     * the agenda because one refresh failed. Returns the sets now known, null when never read.
+     */
+    fun refreshListKinds(context: Context, httpClient: WidgetHttpClient): ListKindSets? {
+        val accountId = httpClient.accountId
+        try {
+            val rendered = httpClient.post("api/template", ListKinds.requestBody(gson))?.use { resp ->
+                if (!resp.isSuccessful) null else resp.body?.string()
+            }
+            val sets = ListKinds.parse(rendered, gson)
+            if (sets != null) {
+                prefs(context).edit().putString(key(accountId, "list_kinds"), gson.toJson(sets)).apply()
+                return sets
+            }
+        } catch (e: Exception) {
+            Log.w("HAdo", "Could not read the checklist labels", e)
+        }
+        return listKinds(context, accountId)
+    }
+
+    /** The checklist, template and Mealie sets as of the last successful read; null when never read. */
+    fun listKinds(context: Context, accountId: String?): ListKindSets? = try {
+        prefs(context).getString(key(accountId, "list_kinds"), null)?.let { gson.fromJson(it, ListKindSets::class.java) }
+            ?.let { ListKindSets(it.checklists.orEmpty(), it.templates.orEmpty(), it.mealie.orEmpty()) }
+    } catch (_: Exception) {
+        null
     }
 
     fun assignedFilter(settings: WidgetSettings): AssignedFilter = AssignedFilter.parse(settings.assignedFilter)

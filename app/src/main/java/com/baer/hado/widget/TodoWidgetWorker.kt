@@ -14,6 +14,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.baer.hado.almondia.ListKinds
 import com.baer.hado.data.local.LocalTodoStore
 import com.baer.hado.data.local.TokenManager
 import com.baer.hado.data.model.SimpleState
@@ -158,6 +159,8 @@ class TodoWidgetWorker @AssistedInject constructor(
             // Almondia extras (persons, category colors, signed-in user); absent on plain HA installs.
             AlmondiaStore.saveFromStates(context, httpClient.accountId, states)
             AlmondiaStore.resolveMeIfNeeded(context, httpClient)
+            // Checklists, templates and Mealie lists are kept apart from the task lists.
+            val kinds = AlmondiaStore.refreshListKinds(context, httpClient)
 
             ListIconManager.rememberHaIcons(context, todoEntities.associate {
                 TokenManager.scopedKey(httpClient.accountId, it.entity_id) to it.attributes?.get("icon") as? String
@@ -194,7 +197,8 @@ class TodoWidgetWorker @AssistedInject constructor(
                         items = items,
                         iconType = resolved?.type?.name?.lowercase(),
                         iconValue = resolved?.value,
-                        supportedFeatures = supportedFeatures
+                        supportedFeatures = supportedFeatures,
+                        kind = ListKinds.storedName(ListKinds.kindOf(entity.entity_id, kinds))
                     )
                 )
             }

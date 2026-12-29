@@ -122,10 +122,14 @@ object Agenda {
     /** Lists the agenda leaves out unless the user picks them. */
     val DEFAULT_EXCLUDED_LISTS: Set<String> = setOf("todo.deliveries", "todo.shopping")
 
-    /** Selection for a new widget: every list except the defaults. Empty (= all) when nothing would remain. */
-    fun defaultListSelection(allListIds: Collection<String>): Set<String> {
-        val selection = allListIds.filter { it !in DEFAULT_EXCLUDED_LISTS }.toSet()
-        return if (selection.size == allListIds.size) emptySet() else selection
+    /**
+     * Selection for a new widget: every task list except the defaults. Checklists, templates and Mealie lists
+     * ([kinds]) are never selected. Empty (= all task lists) when nothing would be left out.
+     */
+    fun defaultListSelection(allListIds: Collection<String>, kinds: ListKindSets? = null): Set<String> {
+        val taskLists = allListIds.filter { ListKinds.isTaskList(it, kinds) }
+        val selection = taskLists.filter { it !in DEFAULT_EXCLUDED_LISTS }.toSet()
+        return if (selection.size == taskLists.size) emptySet() else selection
     }
 
     /** Open items from the accepted lists, grouped and sorted. Empty groups are left out. */

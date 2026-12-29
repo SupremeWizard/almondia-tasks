@@ -1336,9 +1336,11 @@ private suspend fun fetchLists(context: android.content.Context): List<Triple<St
 
             val type = object : TypeToken<List<SimpleState>>() {}.type
             val states: List<SimpleState> = Gson().fromJson(json, type)
+            // Task lists only: checklists, templates and Mealie lists have no due dates or owners.
+            val kinds = com.baer.hado.widget.AlmondiaStore.refreshListKinds(context, httpClient)
 
             states
-                .filter { it.entity_id.startsWith("todo.") }
+                .filter { it.entity_id.startsWith("todo.") && com.baer.hado.almondia.ListKinds.isTaskList(it.entity_id, kinds) }
                 .map { state ->
                     val name = state.attributes?.get("friendly_name") as? String
                         ?: state.entity_id

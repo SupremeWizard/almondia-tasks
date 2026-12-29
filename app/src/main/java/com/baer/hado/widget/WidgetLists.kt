@@ -14,12 +14,16 @@ internal object WidgetLists {
         emptyList()
     }
 
-    /** The lists a widget shows, in its own order: the selected ones (all when none is selected), sorted by listOrder. */
+    /**
+     * The task lists a widget shows, in its own order: the selected ones (all when none is selected), sorted by
+     * listOrder. Checklists and templates never show here, even when an older selection names them.
+     */
     fun shown(all: List<WidgetListData>, settings: WidgetSettings): List<WidgetListData> {
+        val tasks = all.filter { it.isTaskList }
         val selected = if (settings.selectedListIds.isNotEmpty()) {
-            all.filter { it.entityId in settings.selectedListIds }
+            tasks.filter { it.entityId in settings.selectedListIds }
         } else {
-            all
+            tasks
         }
         if (settings.listOrder.isEmpty()) return selected
         val orderMap = settings.listOrder.withIndex().associate { (i, id) -> id to i }
